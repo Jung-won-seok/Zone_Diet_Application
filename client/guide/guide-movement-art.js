@@ -1,4 +1,4 @@
-// Row-major order of the 6 × 4 atlas, rendered from the corresponding 3D motion timelines.
+// Row-major order of the illustrated movement atlas (six columns and four rows).
 const guideMovementPoseTiles = [
   'toes-to-bar', 'thruster', 'pull-up', 'bar-muscle-up', 'ring-muscle-up', 'push-up',
   'air-squat', 'deadlift', 'front-squat', 'overhead-squat', 'push-press', 'push-jerk',

@@ -1,11 +1,19 @@
 .guide-movement-art {
   position: absolute;
-  inset-block: 0;
+  top: 50%;
   right: 0;
-  height: 100%;
-  aspect-ratio: 4 / 3;
+  transform: translateY(-50%);
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
   pointer-events: none;
-  background-image: url('guide-movement-poses.png');
+  background-image: url('guide-movement-ink.webp');
   background-repeat: no-repeat;
   background-size: 600% 400%;
+  mask-image: linear-gradient(to right, transparent, black 18%, black 94%, transparent);
+}
+
+.guide-dialog-header .guide-movement-art {
+  mask-image: linear-gradient(to right, transparent, black 15%, black 88%, transparent),
+    linear-gradient(to bottom, transparent, black 8%, black 93%, transparent);
+  mask-composite: intersect;
 }
