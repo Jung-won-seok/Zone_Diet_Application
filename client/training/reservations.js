@@ -175,7 +175,7 @@ function bookingClassRow(slot, isAdmin, booked, membership, date, dayReason, fee
   const otherClass = Boolean(booked && booked.startTime !== slot.startTime);
   const { expired, exhausted } = bookingMembershipStatus(membership, date);
   const membershipBlocked = !isAdmin && (expired || (exhausted && booked?.myStatus !== 'confirmed'));
-  let status = available ? '예약 가능' : full ? '정원·대기 마감' : '대기 가능';
+  let status = available ? '' : full ? '정원·대기 마감' : '대기 가능';
   if (otherClass && !available) status = '변경할 자리 없음';
   if (slot.notOpenYet) status = '예약 오픈 전';
   if (slot.closed) status = '접수 종료';
@@ -212,19 +212,22 @@ function bookingClassRow(slot, isAdmin, booked, membership, date, dayReason, fee
   if (feedback?.status === 'unknown') {
     action = `<button type="button" class="button booking-action secondary" data-book-verify>현황 다시 확인</button>`;
   }
+  if (!action && !status) status = isAdmin ? '예약 가능' : '변경 불가';
+  const confirmed = slot.myStatus === 'confirmed' && !slot.cancelled;
+  const badge = status ? `<div class="booking-state">${confirmed ? '<span aria-hidden="true">✓</span> ' : ''}${escapeHTML(status)}</div>` : '';
   const result = feedback ? `<p class="booking-slot-feedback is-${feedback.status}">${escapeHTML(feedback.message)}</p>` : '';
   const special = slot.kind === 'special'
     ? `<p class="booking-special"><strong>특별 수업</strong>${slot.label && slot.label !== '특별 수업' ? ' · ' + escapeHTML(slot.label) : ''}</p>` : '';
   const reason = slot.cancelled && slot.cancelReason && slot.cancelReason !== dayReason
     ? `<p class="booking-cancel-reason">휴강 사유 · ${escapeHTML(slot.cancelReason)}</p>` : '';
-  return `<li class="booking-row${mine ? ' is-mine' : ''}${slot.closed ? ' is-closed' : ''}${slot.cancelled ? ' is-cancelled' : ''}" data-book-slot="${escapeHTML(slot.startTime)}" tabindex="-1">
+  return `<li class="booking-row${confirmed ? ' is-confirmed' : ''}${slot.closed ? ' is-closed' : ''}${slot.cancelled ? ' is-cancelled' : ''}" data-book-slot="${escapeHTML(slot.startTime)}" tabindex="-1">
     ${special}
     <div class="booking-row-main">
       <div class="booking-time"><strong>${escapeHTML(slot.startTime)}</strong><span>– ${escapeHTML(slot.endTime)}</span></div>
       <div class="booking-occupancy"><span>예약 <b>${slot.confirmedCount}</b> / ${slot.capacity}</span><span>대기 <b>${slot.waitlistCount}</b> / ${slot.waitlistCapacity}</span>
         <meter class="booking-capacity" aria-hidden="true" min="0" max="${escapeHTML(slot.capacity)}" value="${escapeHTML(slot.confirmedCount)}"></meter></div>
-      <div class="booking-state"><span>${status}</span></div>
-      ${action}</div>${reason}${result}${isAdmin && !slot.cancelled ? bookingRoster(slot) : ''}</li>`;
+      <div class="booking-row-tools">${badge}${action}</div>
+    </div>${reason}${result}${isAdmin && !slot.cancelled ? bookingRoster(slot) : ''}</li>`;
 }
 
 function bookingClassList(page, pastOpen) {

@@ -50,23 +50,49 @@
 .zonda-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
 .zonda-subnav:not([hidden]) { display: grid; }
 .zonda-subnav a {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: #e8eee8;
+  align-items: flex-end;
+  min-width: 0;
+  min-height: 52px;
+  padding: 9px 11px;
+  background: #1c3028;
+  border: 1px solid #46584e;
+  border-radius: 12px;
+  color: #f6f9ef;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.25;
 }
-.zonda-subnav a[aria-current] { color: var(--lime); }
+.zonda-subnav a::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px 5px auto auto;
+  width: var(--art-size, 48px);
+  aspect-ratio: 1;
+  background: url("./zonda-menu.webp") var(--art-position, 0% 0%) / 300% 200% no-repeat;
+  pointer-events: none;
+}
+.zonda-subnav :is([data-page="team"], [data-page="admin"], [data-page="accounts"]) { --art-position: 50% 0%; }
+.zonda-subnav [data-page="board"] { --art-position: 100% 0%; }
+.zonda-subnav [data-page="record"] { --art-position: 0% 100%; }
+.zonda-subnav [data-page="progress"] { --art-position: 50% 100%; }
+.zonda-subnav :is([data-page="settings"], [data-page="naver"]) { --art-position: 100% 100%; }
+.zonda-subnav a:hover { background-color: #293f33; border-color: #869d81; }
+.zonda-subnav a[aria-current] {
+  border-color: var(--lime);
+  box-shadow: inset 0 0 0 1px var(--lime);
+  color: var(--lime);
+}
+.zonda-subnav a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (min-width: 581px) {
   .zonda-subnav {
-    gap: 2px;
-    margin: 3px 0 8px 23px;
-    padding-left: 12px;
-    border-left: 1px solid #58655e;
+    gap: 5px;
+    margin: 4px 0 8px 12px;
   }
-  .zonda-subnav a { min-height: 36px; padding: 5px 12px; border-radius: 8px; }
-  .zonda-subnav a:hover, .zonda-subnav a[aria-current] { background: #304137; }
 }
 
 .sidebar .nav-icon {
@@ -141,11 +167,14 @@
   .sidebar .zonda-toggle::after { position: absolute; top: 10px; right: 10px; transform: rotate(225deg); }
   .sidebar .zonda-toggle[aria-expanded="true"]::after { transform: rotate(45deg); }
   .zonda-subnav {
+    --art-size: clamp(44px, 15vw, 70px);
     position: absolute;
     inset: auto 0 calc(100% + 6px);
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     padding: 10px;
+    max-height: calc(100dvh - var(--mobile-nav-clearance));
+    overflow-y: auto;
     background: #202421;
     border-radius: var(--radius);
     border: 1px solid #435248;
@@ -153,27 +182,10 @@
   }
   .is-admin .zonda-subnav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .zonda-subnav a {
-    display: grid;
-    place-items: center;
-    min-height: 44px;
-    min-width: 0;
-    padding: 6px 4px;
-    border: 1px solid #657065;
-    border-radius: 999px;
-    color: #f3f5ef;
-    text-align: center;
+    min-height: calc(var(--art-size) + 28px);
+    padding: 6px 8px;
     word-break: keep-all;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.3;
   }
-  .zonda-subnav a[aria-current] {
-    background: var(--lime);
-    border-color: var(--lime);
-    color: #1d2519;
-    font-weight: 700;
-  }
-  .zonda-subnav a:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 
   body .sidebar nav :is(a, button),
   body .sidebar .settings-link {

@@ -36,7 +36,7 @@ const groups = {
   ],
   'client/assets/images': [
     'leben-192.png', 'leben-512.png', 'leben-training.png', 'guide-movement-poses.png',
-    'guide-portrait-dt.webp', 'guide-portrait-murph.webp', 'guide-wod-gear.webp',
+    'guide-portrait-dt.webp', 'guide-portrait-murph.webp', 'guide-wod-gear.webp', 'zonda-menu.webp',
   ],
   'shared': [
     'guide-benchmarks.js', 'meal-summary.js',

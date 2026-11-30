@@ -98,9 +98,30 @@ async function mountWodPreview(date, scheduleReady) {
   }
 }
 
+function wodRecordParts(record) {
+  return [record.time, record.weight ? record.weight + ' ' + record.unit : '', record.score, record.scaling].filter(Boolean);
+}
+
 function wodRecordSummary(record) {
-  const parts = [record.time, record.weight ? record.weight + ' ' + record.unit : '', record.score, record.scaling];
-  return parts.filter(Boolean).join(' · ');
+  return wodRecordParts(record).join(' · ');
+}
+
+function wodPlanHTML(description) {
+  const text = String(description ?? '');
+  // Emphasize a standalone rep scheme without changing the coach's free-form plan.
+  const reps = /^[ \t]*\d{1,3}(?:[ \t]*[-–—][ \t]*\d{1,3}){1,11}(?:[ \t]*(?:회|reps?))?[ \t]*(?=\r?$)/im.exec(text);
+  if (!reps) return guideInlineHTML(text);
+  return guideInlineHTML(text.slice(0, reps.index)) +
+    `<strong class="wod-rep-scheme">${escapeHTML(reps[0].trim().replace(/[ \t]*[-–—][ \t]*/g, '–'))}</strong>` +
+    guideInlineHTML(text.slice(reps.index + reps[0].length));
+}
+
+function wodPreviousResult(previous) {
+  if (!previous) return '<p class="wod-prior-empty">이 와드의 지난 기록이 없습니다.</p>';
+  const [primary, ...details] = wodRecordParts(previous);
+  return `<section class="card wod-prior"><h2>같은 와드의 지난 기록</h2>
+    <strong>${escapeHTML(primary)}</strong>${details.length ? `<p>${escapeHTML(details.join(' · '))}</p>` : ''}
+    <a href="#wod/${escapeHTML(previous.date)}"><time datetime="${escapeHTML(previous.date)}">${escapeHTML(previous.date)}</time> 기록 보기 →</a></section>`;
 }
 
 function wodEditor(day) {
@@ -138,13 +159,10 @@ function wodResultForm(result = {}) {
 function wodMemberView(day) {
   const wod = day.wod;
   let html = wod
-    ? `<section class="card wod-sheet"><h2>${guideInlineHTML(wod.title)}</h2><p>${guideInlineHTML(wod.description)}</p></section>`
+    ? `<section class="card wod-sheet"><h2>${guideInlineHTML(wod.title)}</h2><p>${wodPlanHTML(wod.description)}</p></section>`
     : '<p class="card">이 날짜에는 등록된 와드가 없습니다.</p>';
   if (wod) {
-    const previous = day.previous;
-    html += `<section class="card wod-prior"><h2>같은 와드의 지난 기록</h2>
-      ${previous ? `<p><a href="#wod/${escapeHTML(previous.date)}">${escapeHTML(previous.date)}</a></p>
-        <strong>${escapeHTML(wodRecordSummary(previous))}</strong>` : '<p>이 날짜 이전에 남긴 기록이 없습니다.</p>'}</section>`;
+    html += wodPreviousResult(day.previous);
     html += day.date <= day.today ? wodResultForm(day.result || {}) : '<p class="wod-note">운동 기록은 해당 날짜부터 입력할 수 있습니다.</p>';
   }
   return html;
