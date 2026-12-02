@@ -110,10 +110,6 @@ function bindAdmin() {
 function accountsView() {
   return heading('MEMBER DIRECTORY','존다 참가자','등록된 존다 참가자의 팀과 역할을 확인하세요.')+`<section class="card"><div class="card-heading"><h2>참가자 명단</h2><span class="badge">${bootstrap.members.length}명</span></div><div class="directory-head"><span>회원</span><span>아이디</span><span>소속 팀</span><span>역할</span></div>${bootstrap.members.map(m=>`<div class="directory-row"><strong>${escapeHTML(m.name)}</strong><code>${escapeHTML(m.username)}</code><span>${escapeHTML(teamName(m.teamId))}</span>${roleBadge(m)}</div>`).join('')}</section>`;
 }
-function memberTeamBanner() {
-  const me=bootstrap.members.find(m=>m.id===session.id);
-  return `<a class="member-team-banner" href="#team"><span><strong>${escapeHTML(bootstrap.program.name)} · ${escapeHTML(teamName(me?.teamId))}</strong><small>나의 역할: ${escapeHTML(me?roleName(me):'미배정')}</small></span><span>우리 팀 보기 ↗</span></a>`;
-}
 function memberTeamView() {
   const me=bootstrap.members.find(m=>m.id===session.id);
   const members=me?.teamId?bootstrap.members.filter(m=>m.teamId===me.teamId):[];

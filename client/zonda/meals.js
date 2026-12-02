@@ -38,7 +38,7 @@ function photosChanged() {
 let mealEpoch = 0;
 let mealPage = null;
 function mealsHasUnsaved() {
-  if(!mealPage || mealPage.board || !mealPage.data?.team) return false;
+  if(mealPage?.page !== 'today' || !mealPage.data?.team) return false;
   const caption=document.querySelector('#meal-caption')?.value ?? mealPage.captionDraft ?? '';
   return Boolean(photosChanged() || blocksChanged() || mealPage.busy || mealPage.converting || caption!==(ownMeal()?.caption||''));
 }
@@ -57,20 +57,33 @@ function cleanupMeals() {
   document.querySelector('#meal-gallery-dialog')?.remove();
   mealPage = null;
 }
-function mealLoadingView(board=false) {
-  return heading(board?'ALL TEAMS, ONE TABLE':'OUR TEAM TABLE',board?'우리 조 오늘 식단입니다.':'오늘도, 함께 잘 먹기.',board?'각 팀 식단 담당이 공유한 하루 식단 모음을 확인해요.':'아침부터 저녁까지, 팀원들의 식단을 한곳에 모아요.')+'<div id="meal-content"><div class="card empty-state" role="status">식단을 불러오고 있어요…</div></div>';
+function mealLoadingView(page, date) {
+  const titles = { today: date === todayKey() ? '오늘의 식단' : '나의 식단', team: '우리 팀 식단', board: '전체 팀 식단' };
+  const links = Object.entries(titles)
+    .filter(([destination]) => destination !== page && (destination === 'board' || !session.isAdmin))
+    .map(([destination, title]) => `<a class="button secondary" href="#${destination}/${date}">${title} ↗</a>`).join('');
+  return `<div class="page-heading meal-page-heading"><div>
+    <span class="eyebrow">${dateLabel(date)}</span><h1>${titles[page]}</h1></div>
+    ${links ? `<nav aria-label="식단 바로가기" class="meal-shortcuts">${links}</nav>` : ''}
+    </div><div id="meal-content"><div class="card empty-state" role="status">식단을 불러오고 있어요…</div></div>`;
 }
-async function mountMeals(board,date) {
-  const epoch=mealEpoch;
-  mealPage={epoch,board,date,data:null,selectedMeal:'breakfast',draftPhotos:null,captionDraft:'',blocksDraft:null,busy:false,converting:false,fileToken:0};
+async function mountMeals(page, date) {
+  const epoch = ++mealEpoch;
+  mealPage = {epoch, page, date, data:null, selectedMeal:'breakfast', draftPhotos:null, captionDraft:'', blocksDraft:null, busy:false, converting:false, fileToken:0};
   try {
-    const data=await api(`${board?'/api/reports':'/api/meals'}?date=${encodeURIComponent(date)}`);
-    if(mealEpoch!==epoch)return;
-    mealPage.data=data; paintMeals();
-  } catch(error) {
-    if(mealEpoch!==epoch||!document.querySelector('#meal-content'))return;
-    document.querySelector('#meal-content').innerHTML=`<div class="card empty-state"><p>${escapeHTML(error.message)}</p><button type="button" class="button secondary" id="retry-meals">다시 불러오기</button></div>`;
-    document.querySelector('#retry-meals').onclick=()=>mountMeals(board,date);
+    const endpoint = page === 'board' ? '/api/reports' : '/api/meals';
+    const data = await api(`${endpoint}?date=${encodeURIComponent(date)}`);
+    if (mealEpoch !== epoch) return;
+    mealPage.data = data;
+    if (page === 'today') {
+      const recorded = new Set(data.posts.filter(post => post.memberId === session.id).map(post => post.meal));
+      mealPage.selectedMeal = Object.keys(MEAL_NAMES).find(meal => !recorded.has(meal)) || 'breakfast';
+    }
+    paintMeals();
+  } catch (error) {
+    if (mealEpoch !== epoch || !document.querySelector('#meal-content')) return;
+    document.querySelector('#meal-content').innerHTML = `<div class="card empty-state"><p>${escapeHTML(error.message)}</p><button type="button" class="button secondary" id="retry-meals">다시 불러오기</button></div>`;
+    document.querySelector('#retry-meals').onclick = () => mountMeals(page, date);
   }
 }
 function dateControls() {
@@ -86,29 +99,42 @@ function photoTile(post,name,meal,report=false) {
   const caption=`${name} · ${MEAL_NAMES[meal]}${post?.caption?' · '+post.caption:''}`;
   return `<div class="meal-photo-tile ${photos.length?'has-photo':'missing-photo'}"><div class="meal-tile-label">${MEAL_NAMES[meal]}<span>${photos.length?`사진 ${photos.length}장`:post?'블록 기록':'미등록'}</span></div>${photos.length?`<div class="meal-photo-collage count-${photos.length}">${photos.map((photo,index)=>`<button type="button" class="photo-open" data-photo="${escapeHTML(photo.url)}" data-photos="${escapeHTML(JSON.stringify(photos.map(item=>item.url)))}" data-photo-index="${index}" data-photo-caption="${escapeHTML(caption)}" aria-label="${escapeHTML(name)} ${MEAL_NAMES[meal]} 사진 ${index+1}/${photos.length} 크게 보기"><img src="${escapeHTML(photo.url)}" alt="${escapeHTML(name)}의 ${MEAL_NAMES[meal]} 식단 사진 ${index+1}" loading="lazy"><span class="tile-photo-number">${index+1}</span></button>`).join('')}</div>`:`<div class="photo-placeholder"><span>▧</span><small>${report?'공유 당시 사진 없음':'아직 사진이 없어요'}</small></div>`}${blockBadges(post)}${post?.caption?`<p class="photo-caption">${escapeHTML(post.caption)}</p>`:''}</div>`;
 }
+function memberBlockTotals(posts) {
+  const {counts, totals} = MealSummary.summarize(posts);
+  if (!Object.values(counts).some(Boolean)) return '';
+  const items = Object.entries(MEAL_BLOCK_NAMES).map(([key, label]) =>
+    `<span>${label} <b>${counts[key] ? formatMealBlock(totals[key]) : '—'}</b></span>`
+  ).join('');
+  return `<div class="member-block-totals"><strong>하루 합계 (블록)</strong>${items}</div>`;
+}
 function mealGrid(data,report=false) {
   return `<div class="meal-member-list">${data.members.map(m=>{
     const posts=data.posts.filter(p=>p.memberId===m.id);
-    return `<section class="meal-member-row"><div class="meal-member-header"><div class="member-identity"><span class="member-avatar">${escapeHTML(m.name.slice(-2))}</span><div><strong>${escapeHTML(m.name)} ${m.id===session.id?'<span class="badge">나</span>':''}</strong>${!report&&m.role?`<small>${escapeHTML(roleName(m))}</small>`:''}</div></div><span class="meal-completion">${posts.length}<span> / 3끼</span></span></div><div class="three-meals">${Object.keys(MEAL_NAMES).map(meal=>photoTile(posts.find(p=>p.meal===meal),m.name,meal,report)).join('')}</div></section>`;
+    return `<section class="meal-member-row"><div class="meal-member-header"><div class="member-identity"><span class="member-avatar">${escapeHTML(m.name.slice(-2))}</span><div><strong>${escapeHTML(m.name)} ${m.id===session.id?'<span class="badge">나</span>':''}</strong>${!report&&m.role?`<small>${escapeHTML(roleName(m))}</small>`:''}</div></div><span class="meal-completion">${posts.length}<span> / 3끼</span></span></div><div class="three-meals">${Object.keys(MEAL_NAMES).map(meal=>photoTile(posts.find(p=>p.meal===meal),m.name,meal,report)).join('')}</div>${memberBlockTotals(posts)}</section>`;
   }).join('')}</div>`;
 }
 function draftPhotoMarkup() {
   const photos=mealPage.draftPhotos;
-  if(!photos.length)return '<div class="draft-photo-empty"><span>＋</span><p>한 끼의 사진을 모아보세요</p><small>한 번에 선택하거나 촬영해서 추가해요</small></div>';
+  if(!photos.length)return '<div class="draft-photo-empty"><span aria-hidden="true">＋</span><p>식단 사진</p></div>';
   return `<div class="draft-photo-grid">${photos.map((photo,index)=>`<div class="draft-photo-item"><img src="${escapeHTML(photo.url || photo.imageData)}" alt="${MEAL_NAMES[mealPage.selectedMeal]} 사진 ${index+1} 미리보기"><span class="draft-photo-badge">${index+1} · ${photo.id?'등록된 사진':'새 사진'}</span><button type="button" class="remove-meal-photo" data-remove-photo="${index}" aria-label="사진 ${index+1} 제거" ${mealPage.busy||mealPage.converting?'disabled':''}>×</button></div>`).join('')}</div>`;
 }
 function blockInputsView() {
-  return `<fieldset class="meal-block-fields"><legend>이번 끼니 블록 <span>선택</span></legend><div class="meal-block-inputs">${Object.entries(MEAL_BLOCK_NAMES).map(([key,label])=>`<div class="field"><label for="meal-block-${key}">${label} <small>블록</small></label><input id="meal-block-${key}" name="${key}" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="미입력" value="${escapeHTML(mealPage.blocksDraft[key])}" aria-describedby="meal-block-help"></div>`).join('')}</div><p id="meal-block-help">0블록도 입력할 수 있어요. 빈칸은 미입력으로 남으며, 사진 없이 블록만 저장할 수도 있어요.</p></fieldset>`;
+  return `<fieldset class="meal-block-fields"><legend>이번 끼니 블록 <span>선택</span></legend><div class="meal-block-inputs">${Object.entries(MEAL_BLOCK_NAMES).map(([key,label])=>`<div class="field"><label for="meal-block-${key}">${label} <small>블록</small></label><input id="meal-block-${key}" name="${key}" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="미입력" value="${escapeHTML(mealPage.blocksDraft[key])}" aria-describedby="meal-block-help"></div>`).join('')}</div><p id="meal-block-help">입력한 값만 하루 합계에 더해요. 사진 없이 블록만 저장할 수 있어요.</p></fieldset>`;
 }
 function dailyBlocksView() {
-  const posts=mealPage.data.posts.filter(post=>post.memberId===session.id);
-  const summary=MealSummary.summarize(posts);
-  return `<section class="card daily-block-summary"><div class="card-heading"><div><div class="eyebrow">MY DAILY BLOCKS</div><h2>나의 하루 블록 합계</h2></div><span class="badge">${summary.completeMeals} / 3끼 입력 완료</span></div><div class="daily-block-totals">${Object.entries(MEAL_BLOCK_NAMES).map(([key,label])=>`<div><span>${label}</span><strong>${summary.counts[key]?formatMealBlock(summary.totals[key]):'—'}<small>블록</small></strong><p>${summary.counts[key]} / 3끼 입력${summary.counts[key]<3?` · ${3-summary.counts[key]}끼 미입력`:''}</p></div>`).join('')}</div><div class="daily-block-table-wrap"><table class="daily-block-table"><caption class="sr-only">${escapeHTML(mealPage.date)} 나의 끼니별 블록</caption><thead><tr><th scope="col">끼니</th>${Object.values(MEAL_BLOCK_NAMES).map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${Object.entries(MEAL_NAMES).map(([meal,label])=>{const blocks=postBlocks(posts.find(post=>post.meal===meal));return `<tr><th scope="row">${label}</th>${Object.keys(MEAL_BLOCK_NAMES).map(key=>`<td>${blocks[key]===null?'<span class="unentered-block">미입력</span>':formatMealBlock(blocks[key])}</td>`).join('')}</tr>`;}).join('')}</tbody></table></div><div class="daily-block-footer"><p>우리 팀에 저장한 식단 사진 ${summary.photoCount}장 · 입력한 블록만 합산해요.</p></div></section>`;
+  const posts = mealPage.data.posts.filter(post => post.memberId === session.id);
+  const summary = MealSummary.summarize(posts);
+  const totals = Object.entries(MEAL_BLOCK_NAMES).map(([key, label]) =>
+    `<div><dt>${label}</dt><dd><strong>${summary.counts[key] ? formatMealBlock(summary.totals[key]) : '—'}</strong> 블록</dd></div>`
+  ).join('');
+  return `<section class="card meal-day-summary" aria-labelledby="meal-day-title">
+    <div class="card-heading"><h2 id="meal-day-title">하루 블록 합계</h2><span class="badge">${posts.length} / 3끼 저장</span></div>
+    <dl class="meal-day-totals">${totals}</dl></section>`;
 }
 function composerView() {
   ensureMealDraft();
   const post=ownMeal();
-  return `<section class="card meal-composer"><div class="card-heading"><div><div class="eyebrow">MY DAILY PLATE</div><h2>내 식단 기록하기</h2></div><span class="badge">한 끼 최대 ${MAX_MEAL_PHOTOS}장</span></div><div class="meal-tabs" role="group" aria-label="등록할 끼니">${Object.entries(MEAL_NAMES).map(([key,label])=>`<button type="button" data-meal="${key}" aria-pressed="${mealPage.selectedMeal===key}" class="${mealPage.selectedMeal===key?'active':''}">${label}${mealPage.data.posts.some(p=>p.memberId===session.id&&p.meal===key)?' ✓':''}</button>`).join('')}</div><form id="meal-upload-form"><div class="upload-layout"><div class="upload-collection"><div class="upload-collection-heading"><span>선택한 사진</span><strong id="meal-photo-count">${mealPage.draftPhotos.length} / ${MAX_MEAL_PHOTOS}장</strong></div><div class="upload-photo multi-photo-upload" id="upload-preview">${draftPhotoMarkup()}</div><p class="draft-photo-help">사진을 추가하거나 ×로 빼고 저장해주세요.</p></div><div class="upload-fields"><div class="photo-actions"><label class="button secondary file-button">사진 선택<input id="meal-file" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="식단 사진 선택"></label><label class="button secondary file-button">카메라로 촬영<input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="식단 사진 촬영"></label></div><p class="photo-selection-help">여러 장을 한 번에 선택할 수 있어요. 촬영한 사진도 이어서 추가됩니다.</p><p id="meal-photo-status" class="photo-processing-status" role="status" aria-live="polite"></p>${blockInputsView()}<div class="field"><label for="meal-caption">한 끼 메모 <small>선택</small></label><textarea id="meal-caption" maxlength="300" placeholder="예: 닭가슴살, 현미밥, 샐러드">${escapeHTML(mealPage.captionDraft)}</textarea></div><p class="meal-upload-note">사진·블록·한 끼 메모는 팀원과 관리자에게 보이며, 식단 담당이 존다 참가자 전체에게 공유할 수 있어요. 체중과 개인 메모는 포함되지 않아요.</p><p class="form-error" id="meal-upload-error" role="alert"></p><button type="submit" class="button" id="upload-meal">${post?'식단 수정하기':'우리 팀에 올리기'} ↗</button></div></div></form></section>`;
+  return `<section class="card meal-composer"><div class="card-heading"><div><h2>끼니별 식단 기록</h2></div><span class="badge">한 끼 최대 ${MAX_MEAL_PHOTOS}장</span></div><div class="meal-tabs" role="group" aria-label="등록할 끼니">${Object.entries(MEAL_NAMES).map(([key,label])=>`<button type="button" data-meal="${key}" aria-pressed="${mealPage.selectedMeal===key}" class="${mealPage.selectedMeal===key?'active':''}">${label}${mealPage.data.posts.some(p=>p.memberId===session.id&&p.meal===key)?' ✓':''}</button>`).join('')}</div><form id="meal-upload-form"><div class="upload-layout"><div class="upload-collection"><div class="upload-collection-heading"><span>선택한 사진</span><strong id="meal-photo-count">${mealPage.draftPhotos.length} / ${MAX_MEAL_PHOTOS}장</strong></div><div class="upload-photo multi-photo-upload" id="upload-preview">${draftPhotoMarkup()}</div></div><div class="upload-fields"><div class="photo-actions"><label class="button secondary file-button">사진 선택<input id="meal-file" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="식단 사진 선택"></label><label class="button secondary file-button">카메라로 촬영<input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="식단 사진 촬영"></label></div><p id="meal-photo-status" class="photo-processing-status" role="status" aria-live="polite"></p>${blockInputsView()}<div class="field"><label for="meal-caption">한 끼 메모 <small>선택</small></label><textarea id="meal-caption" maxlength="300" placeholder="예: 닭가슴살, 현미밥, 샐러드">${escapeHTML(mealPage.captionDraft)}</textarea></div><p class="meal-upload-note">저장하면 우리 팀과 관리자가 볼 수 있어요. 전체 팀 공유는 식단 담당이 진행해요.</p><p class="form-error" id="meal-upload-error" role="alert"></p><button type="submit" class="button" id="upload-meal">${post?'식단 수정 저장':'식단 저장'} ↗</button></div></div></form></section>`;
 }
 function updateDraftPhotos() {
   if(!mealPage || !document.querySelector('#upload-preview'))return;
@@ -122,31 +148,45 @@ function updatePhotoControls() {
 }
 function shareStatus() {
   const d=mealPage.data, report=d.report, changed=report&&report.sourceRevision!==d.revision;
-  return `<section class="meal-share-strip"><div><div class="eyebrow">TEAM DAILY REPORT</div><h2>${report?(changed?'공유 이후 식단이 변경됐어요.':'오늘의 팀 식단을 공유했어요.'):'우리 조 오늘 식단, 한 번에 공유.'}</h2><p>${d.canPublish?'식단 담당인 내가 사진 모음을 확인한 후 존다 참가자 전체에게 공유해요.':'식단 담당이 팀의 하루 식단을 모아 전체 게시판에 공유합니다.'}</p><p class="share-meta">${d.posts.length} / ${d.members.length*3}끼 기록${report?` · ${escapeHTML(report.publishedBy.name)} 공유 · ${report.version}차`:''}</p></div><div>${d.canPublish?`<button type="button" id="preview-report" class="button" ${d.posts.length?'':'disabled'}>${report?'수정 모음 미리보기':'전체 공유 미리보기'} ↗</button>`:`<span class="badge">${report?'전체 공유 완료':'식단 담당 공유 대기'}</span>`}${report?`<a class="button text" href="#board/${mealPage.date}">전체 게시판 보기 ↗</a>`:''}</div></section>`;
+  return `<section class="meal-share-strip"><div><div class="eyebrow">TEAM DAILY REPORT</div><h2>${report?(changed?'공유 이후 식단이 변경됐어요.':'오늘의 팀 식단을 공유했어요.'):'팀 식단 공유'}</h2><p>${d.canPublish?'식단 담당인 내가 사진 모음을 확인한 후 존다 참가자 전체에게 공유해요.':'식단 담당이 팀의 하루 식단을 모아 전체 게시판에 공유합니다.'}</p><p class="share-meta">${d.posts.length} / ${d.members.length*3}끼 기록${report?` · ${escapeHTML(report.publishedBy.name)} 공유 · ${report.version}차`:''}</p></div><div>${d.canPublish?`<button type="button" id="preview-report" class="button" ${d.posts.length?'':'disabled'}>${report?'수정 모음 미리보기':'전체 공유 미리보기'} ↗</button>`:`<span class="badge">${report?'전체 공유 완료':'식단 담당 공유 대기'}</span>`}${report?`<a class="button text" href="#board/${mealPage.date}">전체 게시판 보기 ↗</a>`:''}</div></section>`;
 }
 function teamMealContent() {
   const d=mealPage.data;
-  if(!d.team)return dateControls()+'<section class="card empty-state">아직 팀이 배정되지 않았어요.<br>관리자가 팀을 배정하면 식단 사진과 블록을 함께 기록할 수 있습니다.</section>';
-  return dateControls()+`<div class="team-table-heading"><div><span class="eyebrow">${escapeHTML(bootstrap.program.name)}</span><h2>${escapeHTML(d.team.name)}의 식탁</h2></div><span class="badge">${d.members.length}명이 함께해요</span></div>`+composerView()+dailyBlocksView()+shareStatus()+`<div class="section-heading"><h2>팀원들의 하루 식단</h2><span>${dateLabel(mealPage.date)}</span></div>`+mealGrid(d)+`<details class="team-role-details"><summary>우리 팀 역할 확인</summary><div>${d.members.map(m=>`<div><strong>${escapeHTML(m.name)}</strong>${roleBadge(m)}</div>`).join('')}</div></details>`;
+  return `<div class="team-table-heading"><h2>${escapeHTML(d.team.name)}</h2><span class="badge">팀원 ${d.members.length}명</span></div>`+shareStatus()+`<div class="section-heading"><h2>팀원들의 하루 식단</h2><span>${dateLabel(mealPage.date)}</span></div>`+mealGrid(d)+`<details class="team-role-details"><summary>우리 팀 역할 확인</summary><div>${d.members.map(m=>`<div><strong>${escapeHTML(m.name)}</strong>${roleBadge(m)}</div>`).join('')}</div></details>`;
 }
 function reportCard(report) {
-  return `<article class="card report-card"><div class="report-card-header"><div><span class="eyebrow">${escapeHTML(report.teamName)}</span><h2>우리 조 오늘 식단입니다.</h2><p>${escapeHTML(report.publishedBy.name)} · 식단 담당 <span>· ${report.version}차 공유</span></p></div><span class="badge">${report.completedCount} / ${report.expectedCount}끼</span></div>${report.caption?`<p class="report-message">${escapeHTML(report.caption)}</p>`:''}${mealGrid(report,true)}<div class="report-footer"><span>${new Date(report.publishedAt).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})} 공유</span><span>공유할 때의 식단·블록 기록</span></div></article>`;
+  return `<article class="card report-card"><div class="report-card-header"><div><h2>${escapeHTML(report.teamName)}</h2><p>${escapeHTML(report.publishedBy.name)} · 식단 담당 <span>· ${report.version}차 공유</span></p></div><span class="badge">${report.completedCount} / ${report.expectedCount}끼</span></div>${report.caption?`<p class="report-message">${escapeHTML(report.caption)}</p>`:''}${mealGrid(report,true)}<div class="report-footer"><span>${new Date(report.publishedAt).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})} 공유</span><span>공유할 때의 식단·블록 기록</span></div></article>`;
 }
 function boardContent() {
   const reports=mealPage.data.reports;
-  return dateControls()+`<section class="board-banner"><div><span class="eyebrow">DAILY TEAM ROUNDUP</span><h2>각자의 한 끼가 모여,<br>우리의 하루가 됩니다.</h2><p>식단 담당이 확인하고 공유한 팀별 식단이에요.</p></div><div class="board-count"><strong>${reports.length}<small> / ${bootstrap.teams.length}</small></strong><span>공유한 팀</span></div></section><div class="section-heading"><h2>${dateLabel(mealPage.date)} 식단 모음</h2><span>존다 참가자 · 관리자에게 공개</span></div>${reports.length?reports.map(reportCard).join(''):`<section class="card empty-state"><div class="empty-food">▧</div><h2>아직 공유된 팀 식단이 없어요.</h2><p>팀원들이 사진을 올리고 식단 담당이 공유하면<br>이곳에 하루 식단 모음이 나타납니다.</p>${!session.isAdmin?`<a class="button secondary" href="#team/${mealPage.date}">우리 팀 식단 보러 가기 ↗</a>`:''}</section>`}`;
+  return `<div class="section-heading"><h2>팀별 공유 식단</h2><span>${bootstrap.teams.length}개 팀 중 ${reports.length}개 팀 공유</span></div>${reports.length?reports.map(reportCard).join(''):`<section class="card empty-state"><div class="empty-food">▧</div><h2>아직 공유된 팀 식단이 없어요.</h2><p>팀원들이 사진을 올리고 식단 담당이 공유하면<br>이곳에 하루 식단 모음이 나타납니다.</p>${!session.isAdmin?`<a class="button secondary" href="#team/${mealPage.date}">우리 팀 식단 보러 가기 ↗</a>`:''}</section>`}`;
 }
 function paintMeals() {
   const host=document.querySelector('#meal-content'); if(!host||!mealPage)return;
-  host.innerHTML=mealPage.board?boardContent():teamMealContent();
-  document.querySelector('#meal-date').addEventListener('change',event=>{if(event.target.checkValidity()){location.hash=`${mealPage.board?'board':'team'}/${event.target.value}`;}});
-  document.querySelector('#refresh-meals').onclick=async()=>{if(mealsHasUnsaved()&&!await confirmMealDiscard())return;const {board,date}=mealPage;cleanupMeals();mountMeals(board,date);};
+  const {page, date, data} = mealPage;
+  let content;
+  if (page === 'board') content = boardContent();
+  else if (!data.team) content = '<section class="card empty-state">팀 배정 후 식단을 기록하고 팀원들과 공유할 수 있어요. 관리자에게 팀 배정을 요청해주세요.</section>';
+  else if (page === 'today') content = dailyBlocksView() + composerView();
+  else content = teamMealContent();
+  host.innerHTML = dateControls() + content;
+  document.querySelector('#meal-date').onchange = event => {
+    if (event.target.checkValidity()) location.hash = `${page}/${event.target.value}`;
+  };
+  document.querySelector('#refresh-meals').onclick = async () => {
+    if (mealsHasUnsaved() && !await confirmMealDiscard()) return;
+    cleanupMeals();
+    host.innerHTML = '<div class="card empty-state" role="status">식단을 불러오고 있어요…</div>';
+    mountMeals(page, date);
+  };
   bindPhotoViewers(host);
-  if(mealPage.board||!mealPage.data.team)return;
+  document.querySelector('#preview-report')?.addEventListener('click', previewReport);
+  if (page !== 'today' || !data.team) return;
   document.querySelectorAll('[data-meal]').forEach(button=>button.onclick=async()=>{
     if(mealPage.busy || mealPage.selectedMeal===button.dataset.meal)return;
     if(mealsHasUnsaved()&&!await confirmMealDiscard())return;
     mealPage.draftPhotos=null;mealPage.captionDraft='';mealPage.blocksDraft=null;mealPage.fileToken++;mealPage.converting=false;mealPage.selectedMeal=button.dataset.meal;paintMeals();
+    document.querySelector('[data-meal][aria-pressed="true"]')?.focus({preventScroll:true});
   });
   document.querySelector('#meal-file').onchange=selectMealPhoto;
   document.querySelector('#meal-camera').onchange=selectMealPhoto;
@@ -158,7 +198,6 @@ function paintMeals() {
     document.querySelector('#meal-upload-error').textContent='';updateDraftPhotos();
   };
   document.querySelector('#meal-upload-form').onsubmit=uploadMeal;
-  document.querySelector('#preview-report')?.addEventListener('click',previewReport);
 }
 async function loadMealImage(source) {
   return new Promise((resolve,reject)=>{
@@ -247,12 +286,11 @@ async function uploadMeal(event) {
     const data=await api('/api/meals',{method:'POST',body:JSON.stringify(body)});
     if(mealPage!==current)return;
     current.data=data;current.draftPhotos=null;current.captionDraft='';current.blocksDraft=null;current.busy=false;paintMeals();
-    const mine=data.posts.filter(p=>p.memberId===session.id&&postPhotos(p).length>0).length;bootstrap.photoMealCounts={...bootstrap.photoMealCounts,[current.date]:mine};
-    toast('식단 사진과 블록 기록을 저장했어요.');
+    toast(`${MEAL_NAMES[current.selectedMeal]} 식단을 우리 팀에 저장했어요.`);
   } catch(error) {
     if(mealPage!==current)return;
     errorNode.textContent=error.status===409?'팀 배정이나 식단이 바뀌었어요. 새로고침하여 내 팀과 식단을 확인한 후 다시 올려주세요.':error.message;
-    form.inert=false;current.busy=false;updatePhotoControls();document.querySelector('#upload-meal').textContent=post?'식단 수정하기 ↗':'우리 팀에 올리기 ↗';
+    form.inert=false;current.busy=false;updatePhotoControls();document.querySelector('#upload-meal').textContent=post?'식단 수정 저장 ↗':'식단 저장 ↗';
   }
 }
 function createMealDialog(content,className='') {

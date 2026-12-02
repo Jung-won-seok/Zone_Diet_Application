@@ -101,9 +101,9 @@ function fixture(hash = '#record/2026-11-10', {isAdmin = false, zondaParticipant
       ctx.reservationPage={user:user.id,token:'',calendarMode};
     },
     confirmMealDiscard:()=>flags.mealPrompt?flags.mealPrompt.promise:Promise.resolve(flags.answer),
-    resetAdminDraft(){flags.admin=false;},memberTeamBanner:()=>'',mealLoadingView:()=>'<div>식단</div>',
+    resetAdminDraft(){flags.admin=false;},mealLoadingView:()=>'<div>식단</div>',
     adminView:()=>'',accountsView:()=>'',naverAdminView:()=>'',naverOnboardingView:()=>'',naverMemberView:()=>'',
-    bindAdmin(){},mountMeals(){},mountNaverAdmin(){},mountNaverOnboarding(){},mountNaverMember(){},
+    bindAdmin(){},mountMeals(page, date){navState.mealMount={page,date};},mountNaverAdmin(){},mountNaverOnboarding(){},mountNaverMember(){},
     mealPage:{date:'2026-11-10'}
   });
   vm.runInContext(source,ctx);
@@ -120,6 +120,15 @@ function fixture(hash = '#record/2026-11-10', {isAdmin = false, zondaParticipant
     unload(){const event={preventDefault(){this.prevented=true;}};listeners.beforeunload(event);return event;}
   };
 }
+
+test('Today opens the meal editor and the team feeds keep the selected day', async () => {
+  const f = fixture('#zonda', {mobile:true});
+  assert.deepEqual(f.navState.mealMount, {page:'today', date:'2026-11-27'});
+  for (const page of ['today','team','board']) {
+    await f.navigate('#' + page + '/2026-11-23');
+    assert.deepEqual(f.navState.mealMount, {page, date:'2026-11-23'});
+  }
+});
 
 test('paging through reservation dates keeps the shell, scroll and notification inbox mounted', async () => {
   const f = fixture('#reservations', {mobile:true});
