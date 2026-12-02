@@ -12,12 +12,8 @@ let navigationPending = false;
 let personalSaved = '';
 let personalSaving = false;
 const app = document.querySelector('#app');
-const mobileNavigation = MobileNavigation.create({
-  root: document.querySelector('.sidebar'),
-  content: app,
-  navigate: href => { if (!navigationPending) location.hash = href; },
-  isBlocked: () => !session || navigationPending || personalSaving || Boolean(document.querySelector('dialog[open]'))
-});
+const mobileNavigation = MobileNavigation.create({root: document.querySelector('.sidebar')});
+let tabButtonDestination = null;
 function personalFormSignature() {
   const form = document.querySelector('#record-form, #settings-form');
   return form ? JSON.stringify([...new FormData(form)].filter(([key]) => key !== 'date')) : '';
@@ -96,13 +92,56 @@ const memberProgramRoutes = [['today','오늘의 식단','오늘'],['team','우�
 const adminProgramRoutes = [['admin','팀 · 역할 관리','팀 관리'],['accounts','존다 참가자','참가자'],['board','전체 식단','전체 식단']];
 const boxPages = new Set(['reservations','wod','guide','members','zonda','profile']);
 
+let folderAnimation = null;
+
 function setProgramMenuOpen(open, focusToggle = false) {
   const trigger = document.querySelector('.zonda-toggle');
   const menu = document.querySelector('.zonda-subnav');
-  menu.hidden = !trigger || !open;
-  if (!trigger) return;
+  if (!trigger) {
+    folderAnimation?.cancel();
+    folderAnimation = null;
+    menu.hidden = menu.inert = true;
+    return;
+  }
+  const wasOpen = trigger.getAttribute('aria-expanded') === 'true';
   trigger.setAttribute('aria-expanded', String(open));
   if (focusToggle) trigger.focus({preventScroll:true});
+  menu.inert = !open;
+  if (wasOpen === open && (folderAnimation || menu.hidden === !open)) return;
+
+  if (!menu.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    folderAnimation?.cancel();
+    folderAnimation = null;
+    menu.hidden = !open;
+    return;
+  }
+  const speed = open ? 1 : -1.35;
+  if (folderAnimation) {
+    folderAnimation.playbackRate = speed;
+    folderAnimation.play();
+    return;
+  }
+
+  menu.hidden = false;
+  const panel = menu.getBoundingClientRect();
+  const button = trigger.getBoundingClientRect();
+  if (!panel.width || !panel.height) { menu.hidden = !open; return; }
+  const scale = Math.min(button.width / panel.width, button.height / panel.height, .6) * .86;
+  const x = button.left + (button.width - panel.width * scale) / 2 - panel.left;
+  const y = button.top + (button.height - panel.height * scale) / 2 - panel.top;
+  const duration = 340;
+  const animation = menu.animate([
+    {transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0},
+    {transform: 'translate(0, 0) scale(1)', opacity: 1},
+  ], {duration, easing: 'cubic-bezier(.22,.78,.2,1)', fill: 'both'});
+  folderAnimation = animation;
+  if (!open) { animation.currentTime = duration; animation.playbackRate = speed; }
+  animation.onfinish = () => {
+    if (folderAnimation !== animation) return;
+    menu.hidden = trigger.getAttribute('aria-expanded') !== 'true';
+    folderAnimation = null;
+    animation.cancel();
+  };
 }
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !document.querySelector('.zonda-subnav').hidden && !document.querySelector('dialog[open]') &&
@@ -163,7 +202,13 @@ function renderShell(page) {
       `<a href="#${id}" data-page="${id}" aria-label="${label}">${shortLabel}</a>`
     ).join('');
     const trigger = document.querySelector('.zonda-toggle');
-    if (trigger) trigger.onclick = () => setProgramMenuOpen(localNav.hidden);
+    if (trigger) trigger.onclick = () => setProgramMenuOpen(trigger.getAttribute('aria-expanded') !== 'true');
+    nav.onclick = event => {
+      const link = event.target.closest('a[data-page]');
+      const href = link?.getAttribute('href');
+      if (event.button === 0 && !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+          slidingTabs.includes(link?.dataset.page) && href !== location.hash) tabButtonDestination = href;
+    };
     localNav.onclick = event => {
       if (event.target.closest('a') && window.matchMedia('(max-width: 580px)').matches) setProgramMenuOpen(false, true);
     };
@@ -267,7 +312,7 @@ function settingsView() {
 const slidingTabs = ['reservations', 'wod', 'guide'];
 let stopTabSlide = null;
 
-function render(loadingProgram = false) {
+function render(loadingProgram = false, fromTabButton = false) {
   if (!authReady) return;
   stopTabSlide?.();
   stopTabSlide = null;
@@ -282,7 +327,7 @@ function render(loadingProgram = false) {
     app.dataset.boxTab = tab;
     paintPage(loadingProgram);
   }
-  if (from < 0 || to < 0 || from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!fromTabButton || from < 0 || to < 0 || from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     paint();
     return;
   }
@@ -418,6 +463,8 @@ async function refreshProgramLanding() {
 }
 window.addEventListener('hashchange', async () => {
   const nextHash = location.hash;
+  const fromTabButton = tabButtonDestination === nextHash;
+  tabButtonDestination = null;
   if (nextHash === renderedHash) return;
   const destinationState = history.state;
   const restoreHash = () => history.replaceState(null, '', `${location.pathname}${location.search}${renderedHash}`);
@@ -426,7 +473,6 @@ window.addEventListener('hashchange', async () => {
   try {
     const hasDraft = personalIsDirty() || wodIsDirty() || mealsHasUnsaved() || adminIsDirty() || boxMembersIsDirty();
     if (hasDraft) {
-      mobileNavigation.cancel();
       restoreHash();
       const recordDate = document.querySelector('#record-date');
       if (recordDate) recordDate.value = renderedHash.split('/')[1] || todayKey();
@@ -461,7 +507,7 @@ window.addEventListener('hashchange', async () => {
         ((!session.isAdmin && !bootstrap.zondaParticipant) || Date.now() - bootstrapFetchedAt >= 30000)) {
       return refreshProgramLanding();
     }
-    render();
+    render(false, fromTabButton);
   } finally {
     navigationPending = false;
   }
