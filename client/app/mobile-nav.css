@@ -90,9 +90,15 @@
 .zonda-subnav a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (min-width: 581px) {
   .zonda-subnav {
-    gap: 5px;
-    margin: 4px 0 8px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 5px 0 8px;
+    padding: 8px;
+    border: 1px solid #435248;
+    border-radius: 16px;
+    background: #202421;
   }
+  .zonda-subnav a { min-height: 74px; }
 }
 
 .sidebar .nav-icon {
@@ -134,7 +140,6 @@
     box-shadow: 0 8px 28px #243d3220, 0 2px 5px #243d3208;
     isolation: isolate;
     z-index: 5;
-    touch-action: pan-y pinch-zoom;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -209,7 +214,6 @@
     text-align: center;
     white-space: nowrap;
     cursor: pointer;
-    touch-action: pan-y pinch-zoom;
     transition: color 160ms ease, background-color 160ms ease;
   }
 
@@ -271,22 +275,6 @@
     background: transparent;
   }
 
-  body .sidebar.is-dragging .mobile-nav-indicator {
-    transition: none;
-  }
-
-  body .sidebar.is-dragging nav :is(a, button),
-  body .sidebar.is-dragging .settings-link {
-    color: #707c74;
-    cursor: grabbing;
-  }
-
-  body .sidebar.is-dragging nav :is(a, button).drag-preview,
-  body .sidebar.is-dragging .settings-link.drag-preview {
-    color: var(--green);
-    font-weight: 700;
-  }
-
   body .sidebar nav :is(a, button):focus-visible,
   body .sidebar .settings-link:focus-visible {
     outline: 2px solid var(--green);
@@ -294,7 +282,6 @@
   }
 
   #app {
-    touch-action: pan-y pinch-zoom;
     padding-bottom: var(--mobile-nav-clearance);
   }
 
@@ -346,14 +333,7 @@ main:has(> #app[data-tab-slide]) { overflow-x: clip; }
   from { opacity: 1; transform: translateX(0); }
   to { opacity: 0; transform: translateX(var(--tab-leave)); }
 }
-@keyframes zonda-card-enter {
-  from { opacity: 0; transform: translateY(12px) scale(.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes zonda-panel-enter {
-  from { transform: translateY(8px) scale(.98); }
-  to { transform: translateY(0) scale(1); }
-}
+.zonda-subnav { transform-origin: top left; }
 
 @media (prefers-reduced-motion: no-preference) {
   #app[data-tab-slide]::view-transition { pointer-events: none; }
@@ -368,21 +348,6 @@ main:has(> #app[data-tab-slide]) { overflow-x: clip; }
   #app[data-tab-slide]::view-transition-old(root) { animation: tab-slide-out 220ms ease-out both; }
   #app[data-tab-slide]::view-transition-new(root) { animation: tab-slide-in 280ms cubic-bezier(.22,.72,.22,1) both; }
   .zonda-toggle::after { transition: transform 200ms ease; }
-  .zonda-subnav:not([hidden]) > a {
-    animation: zonda-card-enter 250ms cubic-bezier(.18,.76,.24,1) backwards;
-    animation-delay: var(--card-delay, 0ms);
-  }
-  .zonda-subnav a:nth-child(2) { --card-delay: 24ms; }
-  .zonda-subnav a:nth-child(3) { --card-delay: 48ms; }
-  .zonda-subnav a:nth-child(4) { --card-delay: 72ms; }
-  .zonda-subnav a:nth-child(5) { --card-delay: 96ms; }
-  .zonda-subnav a:nth-child(6) { --card-delay: 120ms; }
-}
-@media (max-width: 580px) and (prefers-reduced-motion: no-preference) {
-  .zonda-subnav:not([hidden]) {
-    transform-origin: right bottom;
-    animation: zonda-panel-enter 200ms cubic-bezier(.2,.75,.25,1);
-  }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {

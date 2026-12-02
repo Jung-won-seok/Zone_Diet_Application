@@ -417,14 +417,19 @@ test('a superseded category slide cannot mount a stale page or clear its replace
   const f = fixture('#reservations');
   const app = f.nodes.get('#app');
   const slides = [];
+  async function clickTab(hash) {
+    const link = f.links.find(item => item.getAttribute('href') === hash);
+    f.nodes.get('.sidebar nav').onclick({button:0, target:{closest:() => link}});
+    await f.navigate(hash);
+  }
   app.startViewTransition = update => {
     const done = deferred();
     const slide = { update, finished: done.promise, skipTransition: done.resolve, finish: done.resolve };
     slides.push(slide);
     return slide;
   };
-  await f.navigate('#wod');
-  await f.navigate('#guide');
+  await clickTab('#wod');
+  await clickTab('#guide');
   assert.equal(slides.length, 2);
   slides[0].update();
   assert.equal(f.active, 'reservations');
@@ -434,13 +439,17 @@ test('a superseded category slide cannot mount a stale page or clear its replace
   slides[1].finish();
   await slides[1].finished;
   assert.equal(app.dataset.tabSlide, undefined);
-  await f.navigate('#wod');
+  await clickTab('#wod');
   assert.equal(app.dataset.tabSlide, 'back');
   slides[2].update();
   slides[2].finish();
   await slides[2].finished;
   f.flags.wod = true;
-  await f.navigate('#guide');
+  await clickTab('#guide');
   assert.equal(slides.length, 3);
   assert.equal(f.active, 'wod');
+  f.flags.wod = false;
+  await f.navigate('#guide');
+  assert.equal(f.active, 'guide');
+  assert.equal(slides.length, 3);
 });
