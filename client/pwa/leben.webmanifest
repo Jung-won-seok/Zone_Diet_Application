@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "크로스핏 레벤",
-  "short_name": "레벤",
+  "name": "레벤 존다 테스트",
+  "short_name": "존다 테스트",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",

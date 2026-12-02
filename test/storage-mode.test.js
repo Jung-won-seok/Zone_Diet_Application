@@ -121,7 +121,7 @@ test('backup only reads and the cloud HTTP entry point never falls back from a f
   assert.equal(sdk.get.mock.callCount(), 1);
   source = backup;
   assert.deepEqual(await readLegacyBlobStore(), backup);
-  assert.deepEqual((await session()).body, { user: null });
+  assert.equal((await session()).status, 503);
   const initialReads = sdk.get.mock.callCount();
   process.env.LEBEN_MAINTENANCE = '1';
   const paused = await session();
@@ -155,7 +155,11 @@ test('PostgreSQL serves the signed-in user and private photo through the deploye
     del: t.mock.fn(async () => { throw Error('Unexpected Blob delete'); }),
   };
   mockBlobSdk(t, sdk);
-  const pool = {};
+  const pool = { query: t.mock.fn(async (sql, params) => {
+    assert.match(sql, /SELECT photo FROM leben.meal_photo_bytes/);
+    assert.deepEqual(params, [id]);
+    return { rowCount: 1, rows: [{photo: imageBytes}] };
+  }) };
   t.mock.method(require('../server/db/pool'), 'getPool', () => pool);
   const cookie = 'zonda_session=existing-session';
   const user = { id: 'user-a', username: 'a', name: 'A', isAdmin: false };
@@ -178,7 +182,8 @@ test('PostgreSQL serves the signed-in user and private photo through the deploye
   const media = await getRoute(handler, '/api/handler?route=media/' + id, headers);
   assert.equal(media.status, 200);
   assert.deepEqual(media.body, imageBytes);
-  assert.equal(sdk.get.mock.callCount(), 1);
+  assert.equal(sdk.get.mock.callCount(), 0);
+  assert.equal(pool.query.mock.callCount(), 1);
   assert.equal(context.mock.callCount(), 2);
 
   delete process.env.BLOB_READ_WRITE_TOKEN;
@@ -190,7 +195,8 @@ test('PostgreSQL serves the signed-in user and private photo through the deploye
   assert.equal(page.status, 200);
   assert.match(page.body.toString(), /<!doctype html>/i);
   assert.equal(context.mock.callCount(), 3);
-  assert.equal(sdk.get.mock.callCount(), 1);
+  assert.equal(sdk.get.mock.callCount(), 0);
+  assert.equal(pool.query.mock.callCount(), 1);
   assert.equal(sdk.put.mock.callCount(), 0);
   assert.equal(sdk.del.mock.callCount(), 0);
 });

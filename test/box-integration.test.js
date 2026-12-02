@@ -105,8 +105,11 @@ test('a registered box member can book independently of Zonda and keeps their re
   assert.deepEqual(boxOnly.members, []);
   assert.deepEqual(boxOnly.teams, []);
   assert.equal(boxOnly.personal, null);
-  for (const url of ['/api/admin/members', '/api/meals', '/api/reports', '/api/naver/onboarding']) {
+  for (const url of ['/api/admin/members', '/api/meals', '/api/reports']) {
     assert.equal((await member(url)).status, 403, url);
+  }
+  for (const route of ['/api/naver/login-config', '/api/naver/onboarding', '/api/naver/publish', '/api/admin/naver']) {
+    assert.equal((await member(route)).status, 404, route);
   }
   assert.equal((await member('/api/personal', 'PUT', {})).status, 403);
 

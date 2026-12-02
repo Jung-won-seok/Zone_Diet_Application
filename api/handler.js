@@ -1,5 +1,5 @@
 const { createServer } = require('../server');
-const { createCloudContext } = require('../server/storage/cloud-storage');
+const { createZoneDietContext } = require('../server/storage/zone-diet');
 const { checkMaintenance } = require('../server/storage/storage-mode');
 
 module.exports = async function handler(req, res) {
@@ -14,7 +14,7 @@ module.exports = async function handler(req, res) {
     }
     url.searchParams.delete('route');
     req.url = `/api/${route}${url.search}`;
-    const context = await createCloudContext({ cookie: req.headers.cookie });
+    const context = await createZoneDietContext({ cookie: req.headers.cookie });
     const allowedHosts = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL, ...(process.env.APP_HOSTS || '').split(',')].filter(Boolean);
     const app = createServer({ ...context, cloud: true, allowedHosts });
     await app.listeners('request')[0](req,res);

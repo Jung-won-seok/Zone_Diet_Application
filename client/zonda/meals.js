@@ -103,7 +103,7 @@ function blockInputsView() {
 function dailyBlocksView() {
   const posts=mealPage.data.posts.filter(post=>post.memberId===session.id);
   const summary=MealSummary.summarize(posts);
-  return `<section class="card daily-block-summary"><div class="card-heading"><div><div class="eyebrow">MY DAILY BLOCKS</div><h2>나의 하루 블록 합계</h2></div><span class="badge">${summary.completeMeals} / 3끼 입력 완료</span></div><div class="daily-block-totals">${Object.entries(MEAL_BLOCK_NAMES).map(([key,label])=>`<div><span>${label}</span><strong>${summary.counts[key]?formatMealBlock(summary.totals[key]):'—'}<small>블록</small></strong><p>${summary.counts[key]} / 3끼 입력${summary.counts[key]<3?` · ${3-summary.counts[key]}끼 미입력`:''}</p></div>`).join('')}</div><div class="daily-block-table-wrap"><table class="daily-block-table"><caption class="sr-only">${escapeHTML(mealPage.date)} 나의 끼니별 블록</caption><thead><tr><th scope="col">끼니</th>${Object.values(MEAL_BLOCK_NAMES).map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${Object.entries(MEAL_NAMES).map(([meal,label])=>{const blocks=postBlocks(posts.find(post=>post.meal===meal));return `<tr><th scope="row">${label}</th>${Object.keys(MEAL_BLOCK_NAMES).map(key=>`<td>${blocks[key]===null?'<span class="unentered-block">미입력</span>':formatMealBlock(blocks[key])}</td>`).join('')}</tr>`;}).join('')}</tbody></table></div><div class="daily-block-footer"><p>저장한 내 식단의 입력된 항목만 합산해요.<br>사진 ${summary.photoCount}장과 블록 기록으로 카페 글을 만들 수 있어요.</p><button type="button" class="button" id="preview-cafe-draft" ${posts.length?'':'disabled'}>네이버 카페에 올리기 ↗</button></div></section>`;
+  return `<section class="card daily-block-summary"><div class="card-heading"><div><div class="eyebrow">MY DAILY BLOCKS</div><h2>나의 하루 블록 합계</h2></div><span class="badge">${summary.completeMeals} / 3끼 입력 완료</span></div><div class="daily-block-totals">${Object.entries(MEAL_BLOCK_NAMES).map(([key,label])=>`<div><span>${label}</span><strong>${summary.counts[key]?formatMealBlock(summary.totals[key]):'—'}<small>블록</small></strong><p>${summary.counts[key]} / 3끼 입력${summary.counts[key]<3?` · ${3-summary.counts[key]}끼 미입력`:''}</p></div>`).join('')}</div><div class="daily-block-table-wrap"><table class="daily-block-table"><caption class="sr-only">${escapeHTML(mealPage.date)} 나의 끼니별 블록</caption><thead><tr><th scope="col">끼니</th>${Object.values(MEAL_BLOCK_NAMES).map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${Object.entries(MEAL_NAMES).map(([meal,label])=>{const blocks=postBlocks(posts.find(post=>post.meal===meal));return `<tr><th scope="row">${label}</th>${Object.keys(MEAL_BLOCK_NAMES).map(key=>`<td>${blocks[key]===null?'<span class="unentered-block">미입력</span>':formatMealBlock(blocks[key])}</td>`).join('')}</tr>`;}).join('')}</tbody></table></div><div class="daily-block-footer"><p>우리 팀에 저장한 식단 사진 ${summary.photoCount}장 · 입력한 블록만 합산해요.</p></div></section>`;
 }
 function composerView() {
   ensureMealDraft();
@@ -119,8 +119,6 @@ function updatePhotoControls() {
   if(!mealPage)return;
   const locked=mealPage.busy||mealPage.converting;
   document.querySelectorAll('#meal-file, #meal-camera, [data-remove-photo], #upload-meal, #meal-caption, .meal-block-inputs input').forEach(input=>{input.disabled=locked;});
-  const preview=document.querySelector('#preview-cafe-draft');
-  if(preview)preview.disabled=locked || !mealPage.data.posts.some(post=>post.memberId===session.id);
 }
 function shareStatus() {
   const d=mealPage.data, report=d.report, changed=report&&report.sourceRevision!==d.revision;
@@ -154,7 +152,6 @@ function paintMeals() {
   document.querySelector('#meal-camera').onchange=selectMealPhoto;
   document.querySelector('#meal-caption').oninput=event=>{mealPage.captionDraft=event.target.value;};
   Object.keys(MEAL_BLOCK_NAMES).forEach(key=>{document.querySelector(`#meal-block-${key}`).oninput=event=>{mealPage.blocksDraft[key]=event.target.value;};});
-  document.querySelector('#preview-cafe-draft').onclick=()=>{if(mealsHasUnsaved()){toast('먼저 작성 중인 식단을 저장해주세요. 저장된 기록으로 카페 글을 만들어요.');return;}openCafeDraft();};
   document.querySelector('#upload-preview').onclick=event=>{
     const button=event.target.closest('[data-remove-photo]');if(!button||mealPage.busy||mealPage.converting)return;
     mealPage.draftPhotos.splice(Number(button.dataset.removePhoto),1);

@@ -148,6 +148,13 @@ CREATE TABLE IF NOT EXISTS leben.media (
 );
 CREATE INDEX IF NOT EXISTS media_owner ON leben.media(member_id);
 
+-- The app authorizes photo reads using the separate media metadata. Keep large
+-- bytes out of the state snapshot read for every request.
+CREATE TABLE IF NOT EXISTS leben.meal_photo_bytes (
+  media_id text PRIMARY KEY CHECK (media_id ~ '^[a-f0-9]{32}$'),
+  photo bytea NOT NULL CHECK (octet_length(photo) BETWEEN 1 AND 2097152)
+);
+
 -- Also protect accidentally exposed schemas on installations using Supabase's
 -- API roles. RLS has no client policies; the private schema owner runs the API.
 DO $$

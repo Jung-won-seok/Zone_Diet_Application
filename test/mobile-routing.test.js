@@ -217,16 +217,12 @@ test('the header opens the signed-in member profile with the correct settings an
   }
 });
 
-test('administrator and pending profiles offer their own settings without requesting member data', () => {
-  for (const pendingApproval of [false, true]) {
-    const f = fixture('#profile', {isAdmin:!pendingApproval, pendingApproval, zondaParticipant:false});
-    assert.match(f.markup, /<h1>내 정보<\/h1>/);
-    assert.match(f.markup, pendingApproval ? /<dd>승인 대기<\/dd>/ : /<dd>관리자<\/dd>/);
-    assert.match(f.markup, pendingApproval ? /href="#connect"/ : /href="#naver"/);
-    assert.match(f.markup, pendingApproval ? /<dd>네이버<\/dd>/ : /<dd>admin<\/dd>/);
-    assert.doesNotMatch(f.markup, /id="booking-notifications"|id="profile-membership"|href="#settings"/);
-    assert.equal(f.calls.length, 0);
-  }
+test('administrator profile links to team management', () => {
+  const f = fixture('#profile', {isAdmin:true, zondaParticipant:false});
+  assert.match(f.markup, /<dd>관리자<\/dd>/);
+  assert.match(f.markup, /href="#admin"/);
+  assert.doesNotMatch(f.markup, /네이버|카페|id="profile-membership"/);
+  assert.equal(f.calls.length, 0);
 });
 
 test('opening the profile respects unsaved edits', async () => {
@@ -315,7 +311,7 @@ test('slow Zonda enrollment checks allow another tab to open and ignore a late r
   assert.equal(f.eval('bootstrap.zondaParticipant'), false);
 });
 
-test('administrators manage the box and Zonda separately; unapproved applicants only see onboarding', async () => {
+test('administrators manage the box and Zonda separately', async () => {
   const f = fixture('', {isAdmin: true, zondaParticipant: false});
   assert.equal(f.active, 'reservations');
   assert.deepEqual(f.pages, ['reservations', 'wod', 'guide', 'members', 'zonda']);
@@ -335,15 +331,7 @@ test('administrators manage the box and Zonda separately; unapproved applicants 
   assert.equal(f.boxReturn.hidden, true);
   await f.navigate(f.links.find(link => link.dataset.page === 'members').getAttribute('href'));
   assert.equal(f.active, 'members');
-  const pending = fixture('#reservations', {zondaParticipant: false, pendingApproval: true});
-  assert.deepEqual(pending.pages, ['connect']);
-  assert.equal(pending.subnav.hidden, true);
-  assert.equal(pending.localLinks.length, 0);
-  assert.equal(pending.active, 'connect');
-  assert.equal(pending.boxReturn.hidden, true);
-  await pending.navigate('#guide');
-  assert.equal(pending.active, 'connect');
-  assert.equal(pending.navState.guideMounted, undefined);
+
 });
 
 test('the Zonda disclosure keeps the current page and nests role-specific destinations on mobile and desktop', async () => {
@@ -357,7 +345,7 @@ test('the Zonda disclosure keeps the current page and nests role-specific destin
     assert.equal(f.location.hash, '#reservations/2027-01-04');
     assert.equal(f.calls.length, 0);
     assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-    const programPages = isAdmin ? ['admin','accounts','naver','board'] : ['today','team','board','record','progress','settings'];
+    const programPages = isAdmin ? ['admin','accounts','board'] : ['today','team','board','record','progress','settings'];
     assert.equal(f.subnav.hidden, false);
     assert.deepEqual(f.localLinks.map(link => link.dataset.page), programPages);
     for (const page of programPages) {
@@ -368,14 +356,18 @@ test('the Zonda disclosure keeps the current page and nests role-specific destin
       assert.equal(f.localLinks.find(link => link.dataset.page === page).getAttribute('aria-current'), 'page');
       assert.equal(f.links.find(link => link.dataset.page === 'zonda').getAttribute('aria-current'), 'location');
     }
-    if (!isAdmin) {
-      await f.navigate('#connect');
-      assert.equal(f.localLinks.find(link => link.dataset.page === 'settings').getAttribute('aria-current'), 'location');
-    }
     await f.navigate(f.links[0].getAttribute('href'));
     assert.equal(f.location.hash, '#reservations/2027-01-04');
     assert.equal(f.subnav.hidden, true);
     assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  }
+});
+
+test('retired cafe bookmarks return to the app without contacting Naver', async () => {
+  for (const [hash, isAdmin] of [['#connect', false], ['#naver', true]]) {
+    const f = fixture(hash, {isAdmin});
+    assert.equal(f.active, 'reservations');
+    assert.ok(f.calls.every(call => !call.url.includes('naver')));
   }
 });
 

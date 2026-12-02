@@ -15,11 +15,8 @@ const groups = {
     'reservations.js', 'schedule-ui.css', 'schedule-ui.js', 'wod.css', 'wod.js',
   ],
   'client/zonda': [
-    'admin.css', 'admin.js', 'meals.css', 'meals.js', 'cafe-draft.css', 'cafe-draft.js',
+    'admin.css', 'admin.js', 'meals.css', 'meals.js',
     'zonda-theme.css',
-  ],
-  'client/naver': [
-    'naver-ui.css', 'naver-ui.js',
   ],
   'client/guide': [
     'guide.css', 'guide.js', 'guide-match.js', 'guide-movements.js', 'guide-terms.js',

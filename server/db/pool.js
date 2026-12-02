@@ -1,7 +1,7 @@
 const { Pool } = require('pg');
 
 function poolOptions(connectionString, ca) {
-  if (!connectionString) throw new Error('LEBEN_DATABASE_URL is required.');
+  if (!connectionString) throw new Error('ZONE_DIET_DATABASE_URL is required.');
   let url;
   try { url = new URL(connectionString); } catch { throw new Error('Invalid PostgreSQL connection URL.'); }
   if (!['postgresql:', 'postgres:'].includes(url.protocol) || !url.hostname) {
@@ -32,7 +32,7 @@ function poolOptions(connectionString, ca) {
 let pool;
 function getPool() {
   if (!pool) {
-    pool = new Pool(poolOptions(process.env.LEBEN_DATABASE_URL, process.env.LEBEN_DATABASE_CA));
+    pool = new Pool(poolOptions(process.env.ZONE_DIET_DATABASE_URL, process.env.ZONE_DIET_DATABASE_CA));
     pool.on('error', () => console.error('PostgreSQL idle connection closed.'));
   }
   return pool;

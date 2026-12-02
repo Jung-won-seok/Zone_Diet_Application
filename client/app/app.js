@@ -1,4 +1,4 @@
-const labels = { profile: '내 정보', reservations: '수업 예약', wod: '오늘의 와드', guide: '크로스핏 가이드', members: '박스 회원 관리', zonda: '존다 프로그램', today: '오늘의 현황', team: '우리 팀 식단', board: '전체 식단', record: '데일리 기록', progress: '나의 변화', settings: '내 설정', admin: '팀 · 역할 관리', accounts: '존다 참가자', naver: '네이버 카페 연결', connect: '카페 연동 신청' };
+const labels = { profile: '내 정보', reservations: '수업 예약', wod: '오늘의 와드', guide: '크로스핏 가이드', members: '박스 회원 관리', zonda: '존다 프로그램', today: '오늘의 현황', team: '우리 팀 식단', board: '전체 식단', record: '데일리 기록', progress: '나의 변화', settings: '내 설정', admin: '팀 · 역할 관리', accounts: '존다 참가자' };
 const blankState = () => ({ settings: { name: '', startWeight: '', goalWeight: '' }, records: {} });
 let state = blankState();
 let session = null;
@@ -38,9 +38,9 @@ function navIcon(page) {
     settings: '<path d="M9.5 4 10 2h4l.5 2 2 1.2 2-.6 2 3.4-1.5 1.5v3l1.5 1.5-2 3.4-2-.6-2 1.2-.5 2h-4l-.5-2-2-1.2-2 .6-2-3.4L5 12.5v-3L3.5 8l2-3.4 2 .6Z"/><circle cx="12" cy="11" r="3"/>',
     admin: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
     accounts: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
-    naver: '<path d="m10 13 4-4m-7 2-2 2a4.2 4.2 0 0 0 6 6l2-2m-2-10 2-2a4.2 4.2 0 0 1 6 6l-2 2"/>'
+    link: '<path d="m10 13 4-4m-7 2-2 2a4.2 4.2 0 0 0 6 6l2-2m-2-10 2-2a4.2 4.2 0 0 1 6 6l-2 2"/>'
   };
-  return `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[page] || paths.naver}</svg></span>`;
+  return `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[page] || paths.link}</svg></span>`;
 }
 function navLabel(page, label, mobileLabel) {
   return `${navIcon(page)}<span class="nav-label">${label}</span><span class="nav-mobile-label">${mobileLabel}</span>`;
@@ -84,16 +84,16 @@ async function loadBootstrap() {
 }
 function loginView(error = '') {
   return `<div class="login-shell"><section class="login-story"><span class="brand"><span class="brand-mark">L<span>↗</span></span><span>LEBEN<small>CROSSFIT</small></span></span>
-    <div><h1>크로스핏 레벤</h1><p>수업 시간표를 확인하고 예약하세요.<br>존다 참가자는 팀 식단과 운동 기록도 함께 관리할 수 있어요.</p></div></section>
+    <div><h1>레벤 존다 테스트</h1><p>오늘의 기록을 남기고 우리 팀의 식단을 확인하세요.</p></div></section>
     <section class="login-panel"><h2>박스 회원 로그인</h2><p class="subtitle">관리자에게 받은 아이디와 비밀번호를 입력해주세요.</p>
     <form id="login-form"><div class="field"><label for="login-id">아이디</label><input id="login-id" name="username" autocomplete="username" required maxlength="80"></div>
     <div class="field"><label for="login-password">비밀번호</label><input id="login-password" name="password" autocomplete="current-password" type="password" required maxlength="200"></div>
     <p id="login-error" class="form-error" role="alert">${escapeHTML(error)}</p><button class="button" type="submit">로그인</button></form>
     <a class="account-help-link" href="#account-help">아이디 찾기 · 비밀번호 재설정</a>
-    <details class="legacy-login"${location.hash === '#naver-login-error' ? ' open' : ''}><summary>존다 참가자 네이버 로그인</summary>${naverLoginView()}</details></section></div>`;
+    </section></div>`;
 }
 const memberProgramRoutes = [['today','오늘의 현황','오늘'],['team','우리 팀','우리 팀'],['board','전체 식단','전체 식단'],['record','데일리 기록','기록'],['progress','나의 변화','변화']];
-const adminProgramRoutes = [['admin','팀 · 역할 관리','팀 관리'],['accounts','존다 참가자','참가자'],['naver','네이버 카페 연결','카페 연결'],['board','전체 식단','전체 식단']];
+const adminProgramRoutes = [['admin','팀 · 역할 관리','팀 관리'],['accounts','존다 참가자','참가자'],['board','전체 식단','전체 식단']];
 const boxPages = new Set(['reservations','wod','guide','members','zonda','profile']);
 
 function setProgramMenuOpen(open, focusToggle = false) {
@@ -116,9 +116,8 @@ function dismissMobileProgramMenu(event) {
 }
 window.addEventListener('pointerdown', dismissMobileProgramMenu);
 window.addEventListener('focusin', dismissMobileProgramMenu);
-function resolvePage(route, detail) {
+function resolvePage(route) {
   if (route === 'profile') return 'profile';
-  if (session.pendingApproval) return 'connect';
   if (route === 'members' && session.isAdmin) return 'members';
   if (!route || route === 'reservations') return 'reservations';
   if (route === 'wod' || route === 'guide') return route;
@@ -126,33 +125,31 @@ function resolvePage(route, detail) {
   const programRoutes = session.isAdmin ? adminProgramRoutes : memberProgramRoutes;
   if (session.isAdmin || bootstrap.zondaParticipant) {
     if (programRoutes.some(([id]) => id === route)) return route;
-    if (!session.isAdmin && ['settings','connect'].includes(route)) return detail === 'naver-success' ? 'connect' : route;
+    if (!session.isAdmin && route === 'settings') return route;
   }
   return 'reservations';
 }
 function renderShell(page) {
   document.body.classList.toggle('is-admin', session.isAdmin);
-  document.body.classList.toggle('is-pending-member', Boolean(session.pendingApproval));
   const inBox = boxPages.has(page);
   document.body.classList.toggle('in-box', inBox);
-  document.body.classList.toggle('in-zonda', !inBox && !session.pendingApproval);
+  document.body.classList.toggle('in-zonda', !inBox);
   const boxReturn = document.querySelector('.box-return');
   const onBoxPage = inBox && page !== 'zonda' && page !== 'profile';
-  boxReturn.hidden = page !== 'profile' || Boolean(session.pendingApproval);
+  boxReturn.hidden = page !== 'profile';
   if (onBoxPage) {
     const boxHash = '#' + page;
     boxReturn.setAttribute('href', location.hash.split('/')[0] === boxHash ? location.hash : boxHash);
   }
-  const inProgram = !inBox && !session.pendingApproval;
-  const boxRoutes = session.pendingApproval ? [['connect','카페 연동 신청','카페 연동']] :
-    [['reservations','수업 예약','수업 예약'],['wod','오늘의 와드','와드'],['guide','크로스핏 가이드','가이드']];
+  const inProgram = !inBox;
+  const boxRoutes = [['reservations','수업 예약','수업 예약'],['wod','오늘의 와드','와드'],['guide','크로스핏 가이드','가이드']];
   if (session.isAdmin) boxRoutes.push(['members','박스 회원 관리','회원 관리']);
-  if (!session.pendingApproval) boxRoutes.push(['zonda','존다 프로그램','존다']);
+  boxRoutes.push(['zonda','존다 프로그램','존다']);
   const hasProgramAccess = session.isAdmin || bootstrap.zondaParticipant;
   const lastBoxHref = boxReturn.getAttribute('href');
   const nav = document.querySelector('.sidebar nav');
   const localNav = document.querySelector('.zonda-subnav');
-  const layout = [session.isAdmin, Boolean(session.pendingApproval), hasProgramAccess].join('|');
+  const layout = [session.isAdmin, hasProgramAccess].join('|');
   if (nav.dataset.layout !== layout) {
     nav.dataset.layout = layout;
     nav.innerHTML = boxRoutes.map(([id,label,shortLabel]) => {
@@ -162,9 +159,9 @@ function renderShell(page) {
     }).join('');
     const sectionRoutes = session.isAdmin ? adminProgramRoutes : hasProgramAccess ? [...memberProgramRoutes, ['settings','프로그램 설정','설정']]
       : [['zonda','존다 참가 안내','참가 안내']];
-    localNav.innerHTML = !session.pendingApproval ? sectionRoutes.map(([id,label,shortLabel]) =>
+    localNav.innerHTML = sectionRoutes.map(([id,label,shortLabel]) =>
       `<a href="#${id}" data-page="${id}" aria-label="${label}">${shortLabel}</a>`
-    ).join('') : '';
+    ).join('');
     const trigger = document.querySelector('.zonda-toggle');
     if (trigger) trigger.onclick = () => setProgramMenuOpen(localNav.hidden);
     localNav.onclick = event => {
@@ -172,14 +169,14 @@ function renderShell(page) {
     };
   }
   setProgramMenuOpen((inProgram || (page === 'zonda' && !hasProgramAccess)) && !window.matchMedia('(max-width: 580px)').matches);
-  document.querySelector('.program-label').textContent = session.pendingApproval ? '카페 연결 준비' : '박스 메뉴';
+  document.querySelector('.program-label').textContent = '박스 메뉴';
   document.querySelectorAll('[data-page]').forEach(node => {
     if (node.dataset.page === 'reservations' || node.dataset.page === 'wod') {
       const base = '#' + node.dataset.page;
       node.setAttribute('href', inProgram && lastBoxHref.startsWith(base + '/') ? lastBoxHref : base);
     }
     const current = node.dataset.page === page;
-    const section = inProgram && (node.dataset.page === 'zonda' || (page === 'connect' && node.dataset.page === 'settings'));
+    const section = inProgram && node.dataset.page === 'zonda';
     node.classList.toggle('active', current || section);
     if (current || section) node.setAttribute('aria-current', current && !node.getAttribute('aria-controls') ? 'page' : 'location');
     else node.removeAttribute('aria-current');
@@ -194,7 +191,6 @@ async function logout() {
   if (wodIsDirty() && !confirm('저장하지 않은 와드 입력을 버리고 로그아웃할까요?')) return;
   if (boxMembersIsDirty() && !confirm('회원 등록 화면에서 나가시겠어요?')) return;
   if (personalIsDirty() && !confirm('저장하지 않은 기록을 버리고 로그아웃할까요?')) return;
-  if (naverIsDirty() && !confirm('저장하지 않은 카페 연결 설정이 있습니다. 로그아웃할까요?')) return;
   if (mealsHasUnsaved() && !await confirmMealDiscard()) return;
   if (adminIsDirty() && !confirm('저장하지 않은 팀 편성 변경이 있습니다. 로그아웃할까요?')) return;
   navigationPending = true;
@@ -207,15 +203,15 @@ async function logout() {
   finally { navigationPending = false; }
 }
 function profileView() {
-  const { name, username, isAdmin, pendingApproval } = session;
-  const member = !isAdmin && !pendingApproval;
-  const settingsRoute = pendingApproval ? 'connect' : isAdmin ? 'naver' : bootstrap.zondaParticipant ? 'settings' : null;
+  const { name, username, isAdmin } = session;
+  const member = !isAdmin;
+  const settingsRoute = isAdmin ? 'admin' : bootstrap.zondaParticipant ? 'settings' : null;
   const settingsLabel = settingsRoute === 'settings' ? '존다 프로그램 설정' : labels[settingsRoute];
   return `<div class="account-page"><h1>내 정보</h1>
     <section class="card"><h2>계정 정보</h2><dl class="account-details">
       <dt>이름</dt><dd>${escapeHTML(name)}</dd>
-      ${username ? `<dt>아이디</dt><dd>${escapeHTML(username)}</dd>` : '<dt>로그인 방식</dt><dd>네이버</dd>'}
-      <dt>계정 유형</dt><dd>${pendingApproval ? '승인 대기' : isAdmin ? '관리자' : '박스 회원'}</dd>
+      <dt>아이디</dt><dd>${escapeHTML(username)}</dd>
+      <dt>계정 유형</dt><dd>${isAdmin ? '관리자' : '박스 회원'}</dd>
     </dl></section>
     ${member ? '<div id="profile-membership" aria-live="polite"></div>' : ''}
     <section class="card account-settings"><h2>설정</h2>
@@ -226,7 +222,7 @@ function profileView() {
 }
 function mountProfile() {
   document.querySelector('#logout-button').addEventListener('click', logout);
-  if (session.isAdmin || session.pendingApproval) return;
+  if (session.isAdmin) return;
   mountBookingNotifications();
   const host = document.querySelector('#profile-membership');
   async function loadMembership() {
@@ -283,7 +279,6 @@ function render(loadingProgram = false) {
   if (!authReady) return;
   renderVersion++;
   cleanupMeals();
-  cleanupNaverUI();
   const previousCalendarMode = cleanupReservations();
   cleanupBookingNotifications();
   cleanupGuide();
@@ -305,24 +300,23 @@ function render(loadingProgram = false) {
   if (!session) {
     app.innerHTML = ''; document.querySelector('.profile').innerHTML = ''; loginRoot.innerHTML = loginView();
     personalSaved = ''; mobileNavigation.sync();
-    mountNaverLogin();
     document.querySelector('#login-form').addEventListener('submit', async event => {
       event.preventDefault(); const form = event.currentTarget; const button = form.querySelector('button'); const data = new FormData(form); button.disabled = true; button.textContent = '로그인 중…';
       try {
         const result = await api('/api/login', {method:'POST',body:JSON.stringify({username:String(data.get('username')).trim(),password:data.get('password')})});
         session = result.user; csrfToken = result.csrfToken; await loadBootstrap(); resetAdminDraft();
-        location.hash = 'reservations'; render();
+        location.hash = session.isAdmin ? 'admin' : bootstrap.zondaParticipant ? 'today' : 'reservations'; render();
       } catch(error) { session = null; bootstrap = null; document.querySelector('#login-error').textContent = error.message; }
       finally { button.disabled = false; button.innerHTML = '로그인 <span>↗</span>'; }
     });
     return;
   }
   const [route,date] = location.hash.slice(1).split('/');
-  const page = loadingProgram ? 'zonda' : resolvePage(route, date);
+  const page = loadingProgram ? 'zonda' : resolvePage(route);
   loginRoot.innerHTML = ''; renderShell(page);
   document.querySelector('#page-label').textContent = labels[page];
   document.querySelector('.topbar > span:first-child').firstChild.textContent =
-    (session.isAdmin ? '관리자' : '레벤') + (!boxPages.has(page) && !session.pendingApproval ? ' / 존다 ' : ' ');
+    (session.isAdmin ? '관리자' : '레벤') + (!boxPages.has(page) ? ' / 존다 ' : ' ');
   if (loadingProgram) {
     app.innerHTML = '<div class="page-heading"><h1>존다 프로그램</h1></div><p role="status">프로그램을 불러오는 중입니다.</p>';
     personalSaved = '';
@@ -333,7 +327,7 @@ function render(loadingProgram = false) {
   const validDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T12:00:00`)) && date <= todayKey();
   const views = {profile:profileView, reservations:reservationsView, wod:wodView, guide:guideView, members:boxMembersView,
     zonda:() => '<div class="page-heading"><h1>존다 프로그램</h1><p class="subtitle">팀별로 식단과 운동을 기록하는 8주 프로그램입니다. 참여를 원하면 박스 관리자에게 참가 등록을 요청해주세요.</p></div>',
-    today:todayView,team:()=>mealLoadingView(false),board:()=>mealLoadingView(true),record:()=>recordView(validDate ? date : todayKey()),progress:progressView,settings:settingsView,admin:adminView,accounts:accountsView,naver:naverAdminView,connect:naverOnboardingView};
+    today:todayView,team:()=>mealLoadingView(false),board:()=>mealLoadingView(true),record:()=>recordView(validDate ? date : todayKey()),progress:progressView,settings:settingsView,admin:adminView,accounts:accountsView};
   app.innerHTML = views[page]();
   if (page === 'profile') mountProfile();
   if (page === 'reservations') {
@@ -345,9 +339,6 @@ function render(loadingProgram = false) {
   if (page === 'guide') mountGuide();
   if (page === 'members') mountBoxMembers();
   if (page === 'admin') bindAdmin();
-  if (page === 'naver') mountNaverAdmin();
-  if (page === 'connect') mountNaverOnboarding();
-  if (page === 'settings') { app.insertAdjacentHTML('beforeend', naverMemberView()); mountNaverMember(); }
   if (page === 'team' || page === 'board') mountMeals(page === 'board', validDate ? date : todayKey());
   document.querySelector('#record-date')?.addEventListener('change', event => { if(event.target.checkValidity()) location.hash = `record/${event.target.value}`; });
   document.querySelector('#record-form')?.addEventListener('submit', async event => {
@@ -392,7 +383,7 @@ window.addEventListener('hashchange', async () => {
   if (navigationPending) { restoreHash(); return; }
   navigationPending = true;
   try {
-    const hasDraft = personalIsDirty() || wodIsDirty() || naverIsDirty() || mealsHasUnsaved() || adminIsDirty() || boxMembersIsDirty();
+    const hasDraft = personalIsDirty() || wodIsDirty() || mealsHasUnsaved() || adminIsDirty() || boxMembersIsDirty();
     if (hasDraft) {
       mobileNavigation.cancel();
       restoreHash();
@@ -407,7 +398,6 @@ window.addEventListener('hashchange', async () => {
       if (personalSaving) { toast('기록을 저장하고 있어요. 저장이 끝난 뒤 이동해주세요.'); return; }
       if (personalIsDirty() && !confirm('저장하지 않은 기록을 버리고 이동할까요?')) return;
       if (boxMembersIsDirty() && !confirm('회원 등록 화면에서 나가시겠어요?')) return;
-      if (naverIsDirty() && !confirm('저장하지 않은 카페 연결 설정을 버리고 이동할까요?')) return;
       if (mealsHasUnsaved() && !await confirmMealDiscard()) return;
       if (adminIsDirty()) {
         if (!confirm('저장하지 않은 팀 편성 변경을 버리고 이동할까요?')) return;
@@ -416,7 +406,7 @@ window.addEventListener('hashchange', async () => {
       history.replaceState(destinationState, '', `${location.pathname}${location.search}${nextHash}`);
     }
     const [route, detail] = nextHash.slice(1).split('/');
-    if (route === 'reservations' && session && !session.pendingApproval &&
+    if (route === 'reservations' && session &&
         reservationPage?.user === session.id && reservationPage.token === csrfToken) {
       renderedHash = nextHash;
       document.querySelector('.box-return').setAttribute('href', nextHash);
@@ -425,8 +415,8 @@ window.addEventListener('hashchange', async () => {
       return;
     }
     const enteringProgram = session && (route === 'zonda' ||
-      (document.body.classList.contains('in-box') && !boxPages.has(resolvePage(route, detail))));
-    if (enteringProgram && !session.pendingApproval &&
+      (document.body.classList.contains('in-box') && !boxPages.has(resolvePage(route))));
+    if (enteringProgram &&
         ((!session.isAdmin && !bootstrap.zondaParticipant) || Date.now() - bootstrapFetchedAt >= 30000)) {
       return refreshProgramLanding();
     }
@@ -435,7 +425,7 @@ window.addEventListener('hashchange', async () => {
     navigationPending = false;
   }
 });
-window.addEventListener('beforeunload', event => { if(adminIsDirty() || mealsHasUnsaved() || naverIsDirty() || personalIsDirty() || boxMembersIsDirty() || wodIsDirty()) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if(adminIsDirty() || mealsHasUnsaved() || personalIsDirty() || boxMembersIsDirty() || wodIsDirty()) { event.preventDefault(); event.returnValue = ''; } });
 (async () => {
   try { const result = await api('/api/session'); session = result.user; csrfToken = result.csrfToken || ''; if(session) await loadBootstrap(); }
   catch(error) { session = null; toast('서버에 연결하지 못했습니다. 잠시 후 새로고침해주세요.'); }

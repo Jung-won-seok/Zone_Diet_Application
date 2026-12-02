@@ -137,7 +137,7 @@ function createServer({ dataDir = process.env.DATA_DIR || path.join(projectRoot,
     if (sharedSessions) await commit({ ...store, authState: { sessions: Object.fromEntries(sessions), failures: Object.fromEntries(failures) } });
   }
   const naverAuth = createNaverAuth({ getStore: () => store, commit, ApiError, fetchImpl: naverFetch,
-    config: naverConfig || { clientId: process.env.NAVER_CLIENT_ID, clientSecret: process.env.NAVER_CLIENT_SECRET, callbackUrl: process.env.NAVER_CALLBACK_URL, encryptionKey: process.env.NAVER_TOKEN_ENCRYPTION_KEY },
+    config: naverConfig || {},
     isSessionActive: (userId, sessionHash) => [...sessions].some(([token,value]) => value.expires > Date.now() && crypto.createHash('sha256').update(token).digest('hex') === sessionHash && getSession({headers:{cookie:'zonda_session='+token}})?.user.id === userId),
     establishSession: async (userId, req, res, expectedIdentity) => {
       const identity = store.naverConnections?.[userId] || store.naverApplicants?.[userId];
@@ -229,6 +229,7 @@ function createServer({ dataDir = process.env.DATA_DIR || path.join(projectRoot,
       if (!(cloud ? allowedHosts.includes(host) : isLocalHost(host))) throw new ApiError(403,'허용되지 않은 접속 주소입니다.');
       const origin = `${cloud ? 'https' : 'http'}://${host}`;
       const url = new URL(req.url,origin), route = url.pathname, mutation = !['GET','HEAD','OPTIONS'].includes(req.method);
+      if (!naverConfig && /^\/api\/(?:admin\/)?naver(?:\/|$)/.test(route)) throw new ApiError(404, '페이지를 찾을 수 없습니다.');
       if (mutation && ((cloud && !req.headers.origin) || (req.headers.origin && req.headers.origin !== origin))) throw new ApiError(403,'같은 앱 화면에서 다시 시도해주세요.');
       if (mutation && req.headers['sec-fetch-site'] === 'cross-site') throw new ApiError(403,'허용되지 않은 요청입니다.');
       for (const [token,s] of sessions) if (s.expires <= Date.now()) sessions.delete(token);
