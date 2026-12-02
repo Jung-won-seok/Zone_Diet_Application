@@ -264,8 +264,59 @@ function settingsView() {
   return heading('PROGRAM SETTINGS', '나에게 맞는 시작.', '프로그램에서 사용할 이름과 체중 목표를 설정해주세요.') +
     `<form id="settings-form" class="card settings-card"><div class="card-heading"><h2>나의 기본 정보</h2><span class="badge">모든 항목 선택</span></div><div class="field"><label for="name">이름 또는 닉네임</label><input id="name" name="name" maxlength="30" value="${escapeHTML(state.settings.name)}" placeholder="어떻게 불러드릴까요?"></div><div class="field-row" style="margin-top:22px"><div class="field"><label for="start-weight">시작 체중 (kg)</label><input id="start-weight" name="startWeight" type="number" min="1" max="500" step="0.1" value="${escapeHTML(state.settings.startWeight)}" placeholder="예: 75"></div><div class="field"><label for="goal-weight">목표 체중 (kg)</label><input id="goal-weight" name="goalWeight" type="number" min="1" max="500" step="0.1" value="${escapeHTML(state.settings.goalWeight)}" placeholder="직접 설정해주세요"></div></div><div class="form-actions"><button class="button" type="submit">설정 저장하기 ↗</button></div></form><p class="privacy-note">기록은 로그인한 계정별로 서버에 저장됩니다.<br>개인 체중과 이곳의 식단 메모는 다른 회원에게 공개되지 않습니다.<br>우리 팀에 올린 식단 사진과 사진 메모는 팀원이 볼 수 있고, 식단 담당이 존다 참가자 전체에게 공유할 수 있습니다.<br>팀과 역할은 관리자가 지정하며, 이 화면의 이름은 개인 화면에서 사용할 닉네임입니다.</p>`;
 }
+const slidingTabs = ['reservations', 'wod', 'guide'];
+let stopTabSlide = null;
+
 function render(loadingProgram = false) {
   if (!authReady) return;
+  stopTabSlide?.();
+  stopTabSlide = null;
+  delete app.dataset.tabSlide;
+
+  const hash = location.hash;
+  const route = hash.slice(1).split('/')[0] || 'reservations';
+  const tab = session && !loadingProgram && slidingTabs.includes(route) ? route : '';
+  const from = slidingTabs.indexOf(app.dataset.boxTab);
+  const to = slidingTabs.indexOf(tab);
+  function paint() {
+    app.dataset.boxTab = tab;
+    paintPage(loadingProgram);
+  }
+  if (from < 0 || to < 0 || from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    paint();
+    return;
+  }
+
+  const forward = to > from;
+  app.dataset.tabSlide = forward ? 'forward' : 'back';
+  let stop, finished;
+  if (typeof app.startViewTransition === 'function') {
+    const transition = app.startViewTransition(() => {
+      if (stopTabSlide === stop && hash === location.hash) paint();
+      else transition.skipTransition();
+    });
+    stop = () => transition.skipTransition();
+    finished = transition.finished;
+  } else {
+    paint();
+    const animation = app.animate?.([
+      {transform: 'translateX(var(--tab-enter))', opacity: 0.45},
+      {transform: 'translateX(0)', opacity: 1},
+    ], {duration: 250, easing: 'cubic-bezier(.22,.72,.22,1)'});
+    if (!animation) { delete app.dataset.tabSlide; return; }
+    stop = () => animation.cancel();
+    finished = animation.finished;
+  }
+  stopTabSlide = stop;
+  function clearSlide() {
+    if (stopTabSlide !== stop) return;
+    stopTabSlide = null;
+    delete app.dataset.tabSlide;
+  }
+  finished.then(clearSlide, clearSlide);
+}
+
+function paintPage(loadingProgram) {
   renderVersion++;
   cleanupMeals();
   const previousCalendarMode = cleanupReservations();

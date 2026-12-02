@@ -327,3 +327,65 @@
     transition: none;
   }
 }
+
+/* Keep the tabs stationary while only the page content travels. */
+#app[data-tab-slide] {
+  --tab-enter: min(24vw, 156px);
+  --tab-leave: calc(-1 * var(--tab-enter));
+}
+#app[data-tab-slide="back"] {
+  --tab-enter: max(-24vw, -156px);
+}
+main:has(> #app[data-tab-slide]) { overflow-x: clip; }
+
+@keyframes tab-slide-in {
+  from { opacity: .2; transform: translateX(var(--tab-enter)); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes tab-slide-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(var(--tab-leave)); }
+}
+@keyframes zonda-card-enter {
+  from { opacity: 0; transform: translateY(12px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes zonda-panel-enter {
+  from { transform: translateY(8px) scale(.98); }
+  to { transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #app[data-tab-slide]::view-transition { pointer-events: none; }
+  #app[data-tab-slide]::view-transition-group(root) { animation: none; overflow: clip; }
+  #app[data-tab-slide]::view-transition-old(root),
+  #app[data-tab-slide]::view-transition-new(root) {
+    block-size: 100%;
+    object-fit: none;
+    object-position: left top;
+    mix-blend-mode: normal;
+  }
+  #app[data-tab-slide]::view-transition-old(root) { animation: tab-slide-out 220ms ease-out both; }
+  #app[data-tab-slide]::view-transition-new(root) { animation: tab-slide-in 280ms cubic-bezier(.22,.72,.22,1) both; }
+  .zonda-toggle::after { transition: transform 200ms ease; }
+  .zonda-subnav:not([hidden]) > a {
+    animation: zonda-card-enter 250ms cubic-bezier(.18,.76,.24,1) backwards;
+    animation-delay: var(--card-delay, 0ms);
+  }
+  .zonda-subnav a:nth-child(2) { --card-delay: 24ms; }
+  .zonda-subnav a:nth-child(3) { --card-delay: 48ms; }
+  .zonda-subnav a:nth-child(4) { --card-delay: 72ms; }
+  .zonda-subnav a:nth-child(5) { --card-delay: 96ms; }
+  .zonda-subnav a:nth-child(6) { --card-delay: 120ms; }
+}
+@media (max-width: 580px) and (prefers-reduced-motion: no-preference) {
+  .zonda-subnav:not([hidden]) {
+    transform-origin: right bottom;
+    animation: zonda-panel-enter 200ms cubic-bezier(.2,.75,.25,1);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .zonda-subnav a::before { transition: transform 180ms ease-out; }
+  .zonda-subnav a:hover::before { transform: translateY(-2px) rotate(3deg); }
+}
