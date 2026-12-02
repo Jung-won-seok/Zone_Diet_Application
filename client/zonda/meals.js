@@ -115,8 +115,29 @@ function mealGrid(data,report=false) {
 }
 function draftPhotoMarkup() {
   const photos=mealPage.draftPhotos;
-  if(!photos.length)return '<div class="draft-photo-empty"><span aria-hidden="true">＋</span><p>식단 사진</p></div>';
+  if (!photos.length) return `<button type="button" class="draft-photo-empty" data-photo-input="meal-file" aria-label="식단 사진 선택">
+    <span aria-hidden="true">＋</span><strong>식단 사진 선택</strong>
+  </button>`;
   return `<div class="draft-photo-grid">${photos.map((photo,index)=>`<div class="draft-photo-item"><img src="${escapeHTML(photo.url || photo.imageData)}" alt="${MEAL_NAMES[mealPage.selectedMeal]} 사진 ${index+1} 미리보기"><span class="draft-photo-badge">${index+1} · ${photo.id?'등록된 사진':'새 사진'}</span><button type="button" class="remove-meal-photo" data-remove-photo="${index}" aria-label="사진 ${index+1} 제거" ${mealPage.busy||mealPage.converting?'disabled':''}>×</button></div>`).join('')}</div>`;
+}
+function mealPhotoPicker() {
+  return `<div class="upload-collection">
+    <div class="upload-collection-heading"><span>선택한 사진</span><strong id="meal-photo-count">${mealPage.draftPhotos.length} / ${MAX_MEAL_PHOTOS}장</strong></div>
+    <div class="upload-photo multi-photo-upload" id="upload-preview">${draftPhotoMarkup()}</div>
+    <div class="photo-actions">
+      <button type="button" class="button" data-photo-input="meal-file" aria-describedby="meal-photo-count">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/></svg>
+        <span id="meal-pick-label">사진 선택</span>
+      </button>
+      <button type="button" class="button secondary" data-photo-input="meal-camera" aria-describedby="meal-photo-count">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4l1.5-3h7L17 7h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        카메라로 촬영
+      </button>
+    </div>
+    <input id="meal-file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+    <p id="meal-photo-status" class="photo-processing-status" role="status"></p>
+  </div>`;
 }
 function blockInputsView() {
   return `<fieldset class="meal-block-fields"><legend>이번 끼니 블록 <span>선택</span></legend><div class="meal-block-inputs">${Object.entries(MEAL_BLOCK_NAMES).map(([key,label])=>`<div class="field"><label for="meal-block-${key}">${label} <small>블록</small></label><input id="meal-block-${key}" name="${key}" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="미입력" value="${escapeHTML(mealPage.blocksDraft[key])}" aria-describedby="meal-block-help"></div>`).join('')}</div><p id="meal-block-help">입력한 값만 하루 합계에 더해요. 사진 없이 블록만 저장할 수 있어요.</p></fieldset>`;
@@ -134,7 +155,7 @@ function dailyBlocksView() {
 function composerView() {
   ensureMealDraft();
   const post=ownMeal();
-  return `<section class="card meal-composer"><div class="card-heading"><div><h2>끼니별 식단 기록</h2></div><span class="badge">한 끼 최대 ${MAX_MEAL_PHOTOS}장</span></div><div class="meal-tabs" role="group" aria-label="등록할 끼니">${Object.entries(MEAL_NAMES).map(([key,label])=>`<button type="button" data-meal="${key}" aria-pressed="${mealPage.selectedMeal===key}" class="${mealPage.selectedMeal===key?'active':''}">${label}${mealPage.data.posts.some(p=>p.memberId===session.id&&p.meal===key)?' ✓':''}</button>`).join('')}</div><form id="meal-upload-form"><div class="upload-layout"><div class="upload-collection"><div class="upload-collection-heading"><span>선택한 사진</span><strong id="meal-photo-count">${mealPage.draftPhotos.length} / ${MAX_MEAL_PHOTOS}장</strong></div><div class="upload-photo multi-photo-upload" id="upload-preview">${draftPhotoMarkup()}</div></div><div class="upload-fields"><div class="photo-actions"><label class="button secondary file-button">사진 선택<input id="meal-file" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="식단 사진 선택"></label><label class="button secondary file-button">카메라로 촬영<input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="식단 사진 촬영"></label></div><p id="meal-photo-status" class="photo-processing-status" role="status" aria-live="polite"></p>${blockInputsView()}<div class="field"><label for="meal-caption">한 끼 메모 <small>선택</small></label><textarea id="meal-caption" maxlength="300" placeholder="예: 닭가슴살, 현미밥, 샐러드">${escapeHTML(mealPage.captionDraft)}</textarea></div><p class="meal-upload-note">저장하면 우리 팀과 관리자가 볼 수 있어요. 전체 팀 공유는 식단 담당이 진행해요.</p><p class="form-error" id="meal-upload-error" role="alert"></p><button type="submit" class="button" id="upload-meal">${post?'식단 수정 저장':'식단 저장'} ↗</button></div></div></form></section>`;
+  return `<section class="card meal-composer"><div class="card-heading"><div><h2>끼니별 식단 기록</h2></div><span class="badge">한 끼 최대 ${MAX_MEAL_PHOTOS}장</span></div><div class="meal-tabs" role="group" aria-label="등록할 끼니">${Object.entries(MEAL_NAMES).map(([key,label])=>`<button type="button" data-meal="${key}" aria-pressed="${mealPage.selectedMeal===key}" class="${mealPage.selectedMeal===key?'active':''}">${label}${mealPage.data.posts.some(p=>p.memberId===session.id&&p.meal===key)?' ✓':''}</button>`).join('')}</div><form id="meal-upload-form"><div class="upload-layout">${mealPhotoPicker()}<div class="upload-fields">${blockInputsView()}<div class="field"><label for="meal-caption">한 끼 메모 <small>선택</small></label><textarea id="meal-caption" maxlength="300" placeholder="예: 닭가슴살, 현미밥, 샐러드">${escapeHTML(mealPage.captionDraft)}</textarea></div><p class="meal-upload-note">저장하면 우리 팀과 관리자가 볼 수 있어요. 전체 팀 공유는 식단 담당이 진행해요.</p><p class="form-error" id="meal-upload-error" role="alert"></p><button type="submit" class="button" id="upload-meal">${post?'식단 수정 저장':'식단 저장'} ↗</button></div></div></form></section>`;
 }
 function updateDraftPhotos() {
   if(!mealPage || !document.querySelector('#upload-preview'))return;
@@ -143,8 +164,15 @@ function updateDraftPhotos() {
 }
 function updatePhotoControls() {
   if(!mealPage)return;
-  const locked=mealPage.busy||mealPage.converting;
-  document.querySelectorAll('#meal-file, #meal-camera, [data-remove-photo], #upload-meal, #meal-caption, .meal-block-inputs input').forEach(input=>{input.disabled=locked;});
+  const locked = mealPage.busy || mealPage.converting;
+  const count = mealPage.draftPhotos.length;
+  document.querySelector('#meal-pick-label').textContent = count ? '사진 더 추가하기' : '사진 선택';
+  document.querySelectorAll('[data-photo-input], #meal-file, #meal-camera').forEach(control => {
+    control.disabled = locked || count >= MAX_MEAL_PHOTOS;
+  });
+  document.querySelectorAll('[data-remove-photo], #upload-meal, #meal-caption, .meal-block-inputs input').forEach(control => {
+    control.disabled = locked;
+  });
 }
 function shareStatus() {
   const d=mealPage.data, report=d.report, changed=report&&report.sourceRevision!==d.revision;
@@ -188,6 +216,11 @@ function paintMeals() {
     mealPage.draftPhotos=null;mealPage.captionDraft='';mealPage.blocksDraft=null;mealPage.fileToken++;mealPage.converting=false;mealPage.selectedMeal=button.dataset.meal;paintMeals();
     document.querySelector('[data-meal][aria-pressed="true"]')?.focus({preventScroll:true});
   });
+  host.querySelector('.upload-collection').addEventListener('click', event => {
+    const button = event.target.closest('button[data-photo-input]');
+    if (button && !button.disabled) document.getElementById(button.dataset.photoInput).click();
+  });
+  updatePhotoControls();
   document.querySelector('#meal-file').onchange=selectMealPhoto;
   document.querySelector('#meal-camera').onchange=selectMealPhoto;
   document.querySelector('#meal-caption').oninput=event=>{mealPage.captionDraft=event.target.value;};
@@ -195,7 +228,12 @@ function paintMeals() {
   document.querySelector('#upload-preview').onclick=event=>{
     const button=event.target.closest('[data-remove-photo]');if(!button||mealPage.busy||mealPage.converting)return;
     mealPage.draftPhotos.splice(Number(button.dataset.removePhoto),1);
-    document.querySelector('#meal-upload-error').textContent='';updateDraftPhotos();
+    document.querySelector('#meal-upload-error').textContent = '';
+    document.querySelector('#meal-photo-status').textContent = '';
+    updateDraftPhotos();
+    updatePhotoControls();
+    const nextControl = document.querySelector('#upload-preview button');
+    nextControl?.focus({preventScroll:true});
   };
   document.querySelector('#meal-upload-form').onsubmit=uploadMeal;
 }

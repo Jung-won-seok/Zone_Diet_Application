@@ -229,3 +229,59 @@
   .meal-day-summary { padding: 16px; }
   .meal-day-totals > div { padding-inline: 10px; }
 }
+
+.meal-composer .multi-photo-upload:has(> .draft-photo-empty) {
+  display: grid;
+  place-content: stretch;
+  place-items: stretch;
+  padding: 0;
+  border: 0;
+}
+.meal-composer .draft-photo-empty {
+  width: 100%;
+  gap: 8px;
+  border: 2px dashed #81957a;
+  border-radius: inherit;
+  background: #f1f6ed;
+  color: #304c36;
+  font: inherit;
+  cursor: pointer;
+}
+.meal-composer .draft-photo-empty > span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #dfead8;
+  color: #31553a;
+  font-size: 28px;
+  line-height: 1;
+}
+.meal-composer .draft-photo-empty strong { font-size: 15px; }
+.meal-composer .photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.meal-composer .photo-actions .button {
+  flex: 1 1 134px;
+  justify-content: center;
+  align-items: center;
+  display: inline-flex;
+  gap: 7px;
+  min-height: 52px;
+  padding: 10px;
+  white-space: nowrap;
+  font-size: 15px;
+  touch-action: manipulation;
+}
+.meal-composer .photo-actions .secondary { border: 1px solid #83977d; background: #f2f6ef; color: #294431; }
+.meal-composer .photo-actions svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.meal-composer [data-photo-input]:focus-visible { outline: 3px solid #426e3c; outline-offset: 3px; }
+.meal-composer .draft-photo-empty:focus-visible { outline-offset: -5px; }
+.meal-composer [data-photo-input]:disabled { opacity: .55; cursor: default; }
+@media (hover: hover) {
+  .meal-composer .draft-photo-empty:hover:enabled, .meal-composer .photo-actions .secondary:hover:enabled { background: #e4eedd; border-color: #496d46; }
+}
