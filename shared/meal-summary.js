@@ -5,6 +5,11 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   const keys = ['carbs', 'protein', 'fat'];
   const labels = {carbs:'탄수화물', protein:'단백질', fat:'지방'};
+  const foodFields = [
+    {key:'weight', label:'중량', unit:'g'}, {key:'calories', label:'열량', unit:'kcal'},
+    {key:'carbs', label:'탄수화물', unit:'g'}, {key:'protein', label:'단백질', unit:'g'},
+    {key:'fat', label:'지방', unit:'g'}, {key:'sodium', label:'나트륨', unit:'mg'},
+  ];
   const meals = {breakfast:'아침', lunch:'점심', dinner:'저녁'};
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const value = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
@@ -56,5 +61,5 @@
   function standaloneHTML(draft, imageSources) {
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${esc(draft.title)}</title><style>body{max-width:760px;margin:40px auto;padding:0 22px;font:16px/1.8 system-ui,sans-serif;color:#203c32}h1{font-size:28px}section{border-top:1px solid #dde5d9;padding:20px 0}img{max-width:100%;height:auto;border-radius:8px}.cafe-draft-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cafe-total{background:#f1f5eb;padding:20px}.cafe-missing{color:#71806d}@media(max-width:500px){.cafe-draft-photos{grid-template-columns:1fr}}</style></head><body><h1>${esc(draft.title)}</h1>${bodyHTML(draft,imageSources)}</body></html>`;
   }
-  return {summarize,buildDraft,bodyText,bodyHTML,standaloneHTML};
+  return {foodFields,summarize,buildDraft,bodyText,bodyHTML,standaloneHTML};
 });

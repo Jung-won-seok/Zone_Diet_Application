@@ -153,4 +153,58 @@ test('끼니별 탄단지 블록과 사진 기록', async t => {
     assert.equal(report.version, 2);
     assert.deepEqual(report.posts.find(p => p.meal === 'lunch').blocks, lunch.blocks);
   });
+  await t.test('음식별 영양정보와 하루 블록은 독립적으로 저장하고 공유한다', async () => {
+    const day = '2026-01-17';
+    const foods = [
+      { name: '공깃밥', weight: 210, calories: 336, carbs: 70, protein: 5.25, fat: 0, sodium: null },
+      { name: '김치' }, { name: '수육' },
+    ];
+    const url = '/api/meals/daily-blocks';
+    const blocks = { carbs: 12.5, protein: 10, fat: 0 };
+    const daily = { date: day, expectedTeamId: 't1', expectedVersion: 0, blocks };
+    assert.equal((await member.request(url, 'POST', { ...daily, expectedTeamId: 't2' })).status, 409);
+    assert.equal((await member.request(url, 'POST', { ...daily, blocks: { ...blocks, fat: -1 } })).status, 422);
+    assert.equal((await member.request(url, 'POST', daily, { 'X-CSRF-Token': '' })).status, 403);
+    assert.equal((await member.request(url, 'POST', daily)).status, 200);
+    assert.equal((await member.request(url, 'POST', daily)).status, 409);
+    assert.equal((await member.feed(day)).posts.length, 0);
+    assert.equal((await publish(day)).completedCount, 0);
+    const meal = { ...mealBody('lunch', 0), date: day, foods };
+    for (const item of [{ name: ' ' }, { name: '밥', sodium: -1 }, { name: '밥', calories: '2' }]) {
+      assert.equal((await member.request('/api/meals', 'POST', { ...meal, foods: [item] })).status, 422);
+    }
+    const result = await member.request('/api/meals', 'POST', meal);
+    assert.equal(result.status, 200);
+    const lunch = ownPost(result.data, 'lunch');
+    assert.deepEqual(lunch.foods[0], foods[0]);
+    assert.deepEqual(lunch.foods.map(f => f.name), ['공깃밥', '김치', '수육']);
+    assert.equal(lunch.foods[1].calories, null);
+    assert.deepEqual(result.data.dailyBlocks[0].blocks, blocks);
+    const report = await publish(day);
+    const savedFoods = report.posts[0].foods;
+    assert.deepEqual(savedFoods, lunch.foods);
+    assert.deepEqual(report.dailyBlocks[0].blocks, blocks);
+    const edit = await member.request('/api/meals', 'POST', { ...meal, expectedVersion: 1, foods: [foods[1]] });
+    assert.equal(edit.status, 200);
+    assert.equal((await member.request(url, 'POST', { ...daily, expectedVersion: 1, blocks: empty })).status, 200);
+    assert.deepEqual((await outsider.feed(day)).dailyBlocks, []);
+    assert.deepEqual((await outsider.reports(day))[0].posts[0].foods, savedFoods);
+    assert.deepEqual((await outsider.reports(day))[0].dailyBlocks[0].blocks, blocks);
+    await stop(); await start(); await member.login();
+    const reloaded = await member.feed(day);
+    assert.deepEqual(reloaded.dailyBlocks[0].blocks, empty);
+    assert.deepEqual(ownPost(reloaded, 'lunch').foods.map(f => f.name), ['김치']);
+  });
+
+  await t.test('예전 끼니 블록의 합계를 보여주고 직접 입력한 하루 블록으로 대체한다', async () => {
+    const before = await member.feed();
+    const summary = before.dailyBlocks.find(entry => entry.memberId === 'u02');
+    assert.deepEqual(summary, { memberId: 'u02', version: 0, blocks: { carbs: 5, protein: 6, fat: 0.5 } });
+    const replacement = { carbs: 0, protein: null, fat: 2 };
+    const saved = await member.request('/api/meals/daily-blocks', 'POST', { date, expectedTeamId: 't1', expectedVersion: 0, blocks: replacement });
+    assert.equal(saved.status, 200);
+    assert.deepEqual((await member.feed()).dailyBlocks[0].blocks, replacement);
+    assert.deepEqual((await member.feed()).report.dailyBlocks[0].blocks, summary.blocks);
+  });
+
 });

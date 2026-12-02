@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { foodFields, summarize } = require('../../shared/meal-summary');
 const MEALS = ['breakfast', 'lunch', 'dinner'];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_PHOTOS = 6;
@@ -30,15 +31,41 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
     return value.trim();
   }
   const normalizedBlocks = value => Object.fromEntries(BLOCK_KEYS.map(key => [key, typeof value?.[key] === 'number' ? value[key] : null]));
-  function validateBlocks(value) {
+  function validateBlocks(value, maximum = 100) {
     assert(object(value) && Object.keys(value).length === BLOCK_KEYS.length && BLOCK_KEYS.every(key => Object.hasOwn(value, key)), '탄수화물·단백질·지방 블록을 확인해주세요.');
     for (const key of BLOCK_KEYS) {
       const count = value[key];
-      assert(count === null || (typeof count === 'number' && Number.isFinite(count) && count >= 0 && count <= 100 && Number(count.toFixed(2)) === count), '블록은 0~100 사이의 숫자로 소수점 둘째 자리까지 입력해주세요. 미입력 항목은 비워둘 수 있습니다.');
+      assert(count === null || (typeof count === 'number' && Number.isFinite(count) && count >= 0 && count <= maximum && Number(count.toFixed(2)) === count), `블록은 0~${maximum} 사이의 숫자로 소수점 둘째 자리까지 입력해주세요. 미입력 항목은 비워둘 수 있습니다.`);
     }
     return normalizedBlocks(value);
   }
-  const publicReport = report => report ? { ...report, posts: report.posts.map(post => ({ ...post, blocks: normalizedBlocks(post.blocks) })) } : null;
+  function validateFoods(value) {
+    assert(Array.isArray(value), '음식 목록을 확인해주세요.');
+    return value.map(item => {
+      assert(object(item) && typeof item.name === 'string' && item.name.trim() && item.name.length <= 100, '음식 이름을 100자 이내로 입력해주세요.');
+      const food = { name: item.name.trim() };
+      for (const {key, label} of foodFields) {
+        const amount = item[key] ?? null;
+        assert(amount === null || (Number.isFinite(amount) && amount >= 0), `${label}은 0 이상의 숫자로 입력해주세요.`);
+        food[key] = amount;
+      }
+      return food;
+    });
+  }
+  function dayEntries(members, posts, saved = {}) {
+    return members.flatMap(member => {
+      if (saved[member.id]) return [saved[member.id]];
+      const { counts, totals } = summarize(posts.filter(post => post.memberId === member.id));
+      if (!BLOCK_KEYS.some(key => counts[key])) return [];
+      const blocks = Object.fromEntries(BLOCK_KEYS.map(key => [key, counts[key] ? totals[key] : null]));
+      return [{ memberId: member.id, version: 0, blocks }];
+    });
+  }
+  function publicReport(report) {
+    if (!report) return null;
+    return { ...report, dailyBlocks: report.dailyBlocks ?? dayEntries(report.members, report.posts),
+      posts: report.posts.map(post => ({ ...post, foods: post.foods || [], blocks: normalizedBlocks(post.blocks) })) };
+  }
   const membership = (store, userId) => store.members.find(member => member.id === userId);
   const revisionKey = (teamId, date) => `${teamId}|${date}`;
   const revision = (store, teamId, date) => `${store.revision}:${store.mealRevisions[revisionKey(teamId, date)] || 0}`;
@@ -52,7 +79,7 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
   }
   function publicPost(store, post) {
     const photos = postMediaIds(post).map(id => ({ id, url: `/api/media/${id}` }));
-    return { id: post.id, memberId: post.memberId, name: store.users.find(user => user.id === post.memberId).name, date: post.date, meal: post.meal, caption: post.caption, blocks: normalizedBlocks(post.blocks), photos, imageUrl: photos[0]?.url || '', version: post.version, createdAt: post.createdAt, updatedAt: post.updatedAt };
+    return { id: post.id, memberId: post.memberId, name: store.users.find(user => user.id === post.memberId).name, date: post.date, meal: post.meal, caption: post.caption, foods: post.foods || [], blocks: normalizedBlocks(post.blocks), photos, imageUrl: photos[0]?.url || '', version: post.version, createdAt: post.createdAt, updatedAt: post.updatedAt };
   }
   function feed(session, date, requestedTeamId) {
     const store = getStore(), own = membership(store, session.user.id);
@@ -60,10 +87,11 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
     const teamId = session.user.isAdmin ? requestedTeamId || store.teams[0]?.id : own?.teamId;
     const team = store.teams.find(team => team.id === teamId) || null;
     if (session.user.isAdmin && requestedTeamId !== undefined) assert(team, '존재하지 않는 팀입니다.');
+    const members = team ? store.members.filter(member => member.teamId === teamId).map(member => ({ id: member.id, name: store.users.find(user => user.id === member.id).name, role: member.role, customRole: member.customRole })) : [];
+    const posts = team ? currentPosts(store, teamId, date).map(post => publicPost(store, post)) : [];
     return {
-      date, team,
-      members: team ? store.members.filter(member => member.teamId === teamId).map(member => ({ id: member.id, name: store.users.find(user => user.id === member.id).name, role: member.role, customRole: member.customRole })) : [],
-      posts: team ? currentPosts(store, teamId, date).map(post => publicPost(store, post)) : [],
+      date, team, members, posts,
+      dailyBlocks: dayEntries(members, posts, store.dailyMealBlocks?.[revisionKey(teamId, date)]),
       revision: revision(store, teamId || 'unassigned', date),
       report: team ? publicReport(store.mealReports.find(report => report.teamId === teamId && report.date === date)) : null,
       canPublish: Boolean(team && !session.user.isAdmin && own?.role === 'diet'),
@@ -84,23 +112,45 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
     assert(valid, '파일 내용이 사진 형식과 일치하지 않습니다. 다른 사진을 선택해주세요.');
     return { buffer, mime };
   }
+  function assertWriter(session, store, own, expectedTeamId) {
+    assert(!session.user.isAdmin && own?.teamId, '팀에 배정된 회원만 식단을 올릴 수 있습니다.', 403);
+    assert(typeof expectedTeamId === 'string' && store.teams.some(team => team.id === expectedTeamId), '식단을 공유할 팀을 확인해주세요. 화면을 새로 불러온 뒤 다시 시도해주세요.');
+    assert(expectedTeamId === own.teamId, '식단을 작성하는 동안 소속 팀이 변경되었습니다. 현재 팀을 확인한 뒤 다시 저장해주세요.', 409);
+  }
+  async function saveDailyBlocks(session, body) {
+    assert(object(body), '하루 블록 기록을 확인해주세요.');
+    const date = validDate(body.date);
+    const store = getStore(), own = membership(store, session.user.id);
+    assertWriter(session, store, own, body.expectedTeamId);
+    const key = revisionKey(own.teamId, date);
+    const members = store.dailyMealBlocks?.[key] || {};
+    const memberId = session.user.id;
+    const version = members[memberId]?.version || 0;
+    assert(body.expectedVersion === version, '다른 창에서 하루 블록이 변경되었습니다. 새로고침 후 다시 저장해주세요.', 409);
+    const blocks = validateBlocks(body.blocks, 300);
+    const record = { memberId, version: version + 1, blocks };
+    await commit({ ...store,
+      dailyMealBlocks: { ...store.dailyMealBlocks, [key]: { ...members, [memberId]: record } },
+      mealRevisions: { ...store.mealRevisions, [key]: (store.mealRevisions[key] || 0) + 1 },
+    });
+    return record;
+  }
   async function saveMeal(session, body) {
     assert(object(body), '식단 기록 형식을 확인해주세요.');
     const date = validDate(body.date), text = caption(body.caption, 300);
     assert(MEALS.includes(body.meal), '아침, 점심, 저녁 중 하나를 선택해주세요.');
     assert(Number.isInteger(body.expectedVersion) && body.expectedVersion >= 0, '기록 버전을 확인해주세요.');
     const store = getStore(), own = membership(store, session.user.id);
-    assert(!session.user.isAdmin && own?.teamId, '팀에 배정된 회원만 식단을 올릴 수 있습니다.', 403);
-    assert(typeof body.expectedTeamId === 'string' && store.teams.some(team => team.id === body.expectedTeamId), '식단을 공유할 팀을 확인해주세요. 화면을 새로 불러온 뒤 다시 시도해주세요.');
-    assert(body.expectedTeamId === own.teamId, '식단을 작성하는 동안 소속 팀이 변경되었습니다. 현재 팀을 확인한 뒤 다시 저장해주세요.', 409);
+    assertWriter(session, store, own, body.expectedTeamId);
     const existing = store.mealPosts.find(post => post.memberId === session.user.id && post.teamId === own.teamId && post.date === date && post.meal === body.meal);
     assert(body.expectedVersion === (existing?.version || 0), '다른 창에서 식단이 변경되었습니다. 최신 내용을 불러온 뒤 다시 저장해주세요.', 409);
     const blocks = body.blocks === undefined ? normalizedBlocks(existing?.blocks) : validateBlocks(body.blocks);
+    const foods = body.foods === undefined ? existing?.foods || [] : validateFoods(body.foods);
     const hasPhotos = body.photos !== undefined, hasImage = body.imageData !== undefined;
     assert(!(hasPhotos && hasImage), '사진 목록과 단일 사진을 동시에 지정할 수 없습니다.');
     const photos = hasPhotos ? body.photos : hasImage ? [{ imageData: body.imageData }] : postMediaIds(existing).map(id => ({ id }));
     assert(Array.isArray(photos) && photos.length <= MAX_PHOTOS, '식단 사진은 한 끼에 최대 6장까지 올릴 수 있습니다.');
-    assert(photos.length > 0 || BLOCK_KEYS.some(key => blocks[key] !== null), '사진을 선택하거나 탄단지 블록을 하나 이상 입력해주세요.');
+    assert(foods.length > 0 || photos.length > 0 || BLOCK_KEYS.some(key => blocks[key] !== null), '음식이나 식단 사진을 하나 이상 추가해주세요.');
     const existingIds = new Set(postMediaIds(existing)), selectedIds = new Set(), uploads = [];
     const mediaIds = photos.map(photo => {
       assert(object(photo) && ((photo.id !== undefined) !== (photo.imageData !== undefined)), '유지할 사진 또는 새 사진을 올바르게 선택해주세요.');
@@ -116,7 +166,7 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
       return id;
     });
     const timestamp = new Date().toISOString();
-    const post = { id: existing?.id || crypto.randomUUID(), memberId: session.user.id, teamId: own.teamId, date, meal: body.meal, caption: text, blocks, mediaId: mediaIds[0], mediaIds, version: (existing?.version || 0) + 1, createdAt: existing?.createdAt || timestamp, updatedAt: timestamp };
+    const post = { id: existing?.id || crypto.randomUUID(), memberId: session.user.id, teamId: own.teamId, date, meal: body.meal, caption: text, foods, blocks, mediaId: mediaIds[0], mediaIds, version: (existing?.version || 0) + 1, createdAt: existing?.createdAt || timestamp, updatedAt: timestamp };
     const mealPosts = existing ? store.mealPosts.map(row => row.id === existing.id ? post : row) : [...store.mealPosts, post];
     const key = revisionKey(own.teamId, date);
     const media = { ...store.media };
@@ -148,9 +198,10 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
     assert(body.expectedReportVersion === (existing?.version || 0), '다른 창에서 공개 정리가 변경되었습니다. 최신 정리를 확인한 뒤 다시 게시해주세요.', 409);
     const team = store.teams.find(team => team.id === own.teamId);
     const posts = currentPosts(store, team.id, date).map(post => publicPost(store, post));
-    assert(posts.length > 0, '정리할 식단 기록이 하나 이상 필요합니다.');
     const members = store.members.filter(member => member.teamId === team.id).map(member => ({ id: member.id, name: store.users.find(user => user.id === member.id).name }));
-    const report = { id: existing?.id || crypto.randomUUID(), teamId: team.id, teamName: team.name, date, caption: text, publishedBy: { id: session.user.id, name: session.user.name }, publishedAt: new Date().toISOString(), version: (existing?.version || 0) + 1, sourceRevision, members, posts, completedCount: posts.length, expectedCount: members.length * 3 };
+    const dailyBlocks = dayEntries(members, posts, store.dailyMealBlocks?.[revisionKey(team.id, date)]);
+    assert(posts.length || dailyBlocks.some(row => BLOCK_KEYS.some(key => row.blocks[key] !== null)) || existing, '정리할 식단 기록이 하나 이상 필요합니다.');
+    const report = { id: existing?.id || crypto.randomUUID(), teamId: team.id, teamName: team.name, date, caption: text, publishedBy: { id: session.user.id, name: session.user.name }, publishedAt: new Date().toISOString(), version: (existing?.version || 0) + 1, sourceRevision, members, posts, dailyBlocks, completedCount: posts.length, expectedCount: members.length * 3 };
     assert(getStore() === store, '게시 중 다른 기록이 변경되었습니다. 최신 내용을 불러온 뒤 다시 게시해주세요.', 409);
     await commit({ ...store, mealReports: existing ? store.mealReports.map(row => row.id === existing.id ? report : row) : [...store.mealReports, report] });
     return { report };
@@ -176,6 +227,9 @@ function createMealService({ getStore, commit, mediaDir, mediaStorage, ApiError 
   async function handle(req, res, session, url, readJson, send) {
     if (url.pathname === '/api/meals' && req.method === 'GET') {
       send(res, 200, feed(session, validDate(url.searchParams.get('date') || today()), url.searchParams.has('teamId') ? url.searchParams.get('teamId') : undefined)); return true;
+    }
+    if (url.pathname === '/api/meals/daily-blocks' && req.method === 'POST') {
+      send(res, 200, await saveDailyBlocks(session, await readJson(req))); return true;
     }
     if (url.pathname === '/api/meals' && req.method === 'POST') {
       send(res, 200, await saveMeal(session, await readJson(req, 3 * 1024 * 1024))); return true;
