@@ -66,7 +66,7 @@ function cleanupMeals() {
   mealEpoch++;
   mealPage?.readController?.abort();
   document.querySelector('#meal-dialog')?.remove();
-  document.querySelector('#meal-gallery-dialog')?.remove();
+  removeMealGallery();
   mealPage = null;
 }
 function mealLoadingView(page, date) {
@@ -485,23 +485,103 @@ function createMealDialog(content,className='') {
   const dialog=document.createElement('dialog');dialog.id='meal-dialog';dialog.className=`meal-dialog ${className}`;dialog.innerHTML=content;document.body.append(dialog);dialog.showModal();
   dialog.querySelector('[data-close-dialog]')?.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove());return dialog;
 }
-function showMealGallery(urls,caption,startIndex=0) {
-  document.querySelector('#meal-gallery-dialog')?.remove();
-  const dialog=document.createElement('dialog');dialog.id='meal-gallery-dialog';dialog.className='meal-dialog photo-dialog';
-  dialog.innerHTML=`<div class="dialog-heading"><h2>식단 사진</h2><button type="button" class="dialog-close" data-close-gallery aria-label="사진 닫기">×</button></div><img class="full-meal-photo" alt=""><div class="gallery-controls"><button type="button" class="button secondary" data-gallery-previous aria-label="이전 사진">← 이전</button><span class="gallery-counter" aria-live="polite"></span><button type="button" class="button secondary" data-gallery-next aria-label="다음 사진">다음 →</button></div><p class="full-meal-caption"></p>`;
-  let index=Math.min(Math.max(startIndex,0),urls.length-1);
-  const paint=()=>{
-    const image=dialog.querySelector('.full-meal-photo');image.src=urls[index];image.alt=`${caption} · ${index+1}/${urls.length}`;
-    dialog.querySelector('.gallery-counter').textContent=`${index+1} / ${urls.length}장`;
-    dialog.querySelector('[data-gallery-previous]').disabled=index===0;
-    dialog.querySelector('[data-gallery-next]').disabled=index===urls.length-1;
-  };
-  dialog.querySelector('.full-meal-caption').textContent=caption;
-  dialog.querySelector('[data-close-gallery]').onclick=()=>dialog.close();
-  dialog.querySelector('[data-gallery-previous]').onclick=()=>{if(index>0){index--;paint();}};
-  dialog.querySelector('[data-gallery-next]').onclick=()=>{if(index<urls.length-1){index++;paint();}};
-  dialog.addEventListener('keydown',event=>{if(event.key==='ArrowLeft'&&index>0){event.preventDefault();index--;paint();}if(event.key==='ArrowRight'&&index<urls.length-1){event.preventDefault();index++;paint();}});
-  dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);paint();dialog.showModal();
+function removeMealGallery() {
+  const previous = document.querySelector('#meal-gallery-dialog');
+  if (!previous) return;
+  if (previous.open) previous.close();
+  previous.remove();
+}
+function showMealGallery(urls, caption, startIndex = 0) {
+  if (!urls.length) return;
+  removeMealGallery();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'meal-gallery-dialog';
+  dialog.className = 'meal-dialog photo-dialog';
+  dialog.setAttribute('aria-labelledby', 'meal-gallery-title');
+  dialog.innerHTML = `<div class="dialog-heading"><h2 id="meal-gallery-title">식단 사진</h2><button type="button" class="dialog-close" data-close-gallery aria-label="사진 닫기" autofocus>×</button></div>
+    <div class="gallery-stage"><div class="gallery-notice" hidden><span role="status"></span><button type="button" data-gallery-retry hidden>다시 시도</button></div></div>
+    <div class="gallery-controls"><button type="button" class="button secondary" data-gallery-previous aria-label="이전 사진">← 이전</button><span class="gallery-counter" aria-live="polite"></span><button type="button" class="button secondary" data-gallery-next aria-label="다음 사진">다음 →</button></div><p class="full-meal-caption"></p>`;
+  const stage = dialog.querySelector('.gallery-stage'), notice = stage.querySelector('.gallery-notice');
+  const retry = notice.querySelector('button'), status = notice.querySelector('[role=status]');
+  const previous = dialog.querySelector('[data-gallery-previous]'), next = dialog.querySelector('[data-gallery-next]');
+  const counter = dialog.querySelector('.gallery-counter'), close = dialog.querySelector('[data-close-gallery]');
+  let requested = Math.min(Math.max(startIndex, 0), urls.length - 1), shown = -1;
+  let current = null, pending = null, endFade = null, loadingTimer;
+  counter.textContent = `– / ${urls.length}장`;
+  function clearPending() {
+    clearTimeout(loadingTimer);
+    pending?.removeAttribute('src');
+    pending = null;
+  }
+  async function select(index) {
+    if (!dialog.open || dialog.hasAttribute('data-closing') || index < 0 || index >= urls.length) return;
+    clearPending();
+    requested = index;
+    previous.disabled = index === 0;
+    next.disabled = index === urls.length - 1;
+    notice.hidden = retry.hidden = true;
+    if (index === shown) return;
+    const image = pending = new Image();
+    const active = () => pending === image && dialog.isConnected && dialog.open && !dialog.hasAttribute('data-closing');
+    const showLoading = () => {
+      if (!active()) return;
+      status.textContent = `${index+1}번째 사진을 불러오는 중…`;
+      notice.hidden = false;
+    };
+    if (current) loadingTimer = setTimeout(showLoading, 200);
+    else showLoading();
+    try {
+      const ready = image.decode ? null : new Promise((resolve,reject) => { image.onload = resolve; image.onerror = reject; });
+      image.src = urls[index];
+      await (ready || image.decode());
+    } catch {
+      if (active()) {
+        clearTimeout(loadingTimer);
+        pending = null;
+        status.textContent = `${index+1}번째 사진을 불러오지 못했어요.`;
+        notice.hidden = retry.hidden = false;
+      }
+      return;
+    }
+    if (!active()) return;
+    clearTimeout(loadingTimer);
+    pending = null;
+    notice.hidden = true;
+    endFade?.();
+    const old = current;
+    image.className = 'full-meal-photo';
+    image.alt = `${caption} · ${index+1}/${urls.length}`;
+    stage.insertBefore(image, notice);
+    current = image;
+    shown = index;
+    counter.textContent = `${index+1} / ${urls.length}장`;
+    if (!old) return;
+    old.setAttribute('aria-hidden', 'true');
+    if (!image.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { old.remove(); return; }
+    const fade = image.animate([{opacity:0},{opacity:1}], {duration:150,easing:'ease-out'});
+    const finish = () => {
+      if (endFade !== finish) return;
+      endFade = null;
+      old.remove();
+      fade.cancel();
+    };
+    endFade = finish;
+    fade.finished.then(finish, finish);
+  }
+  close.onclick = () => closeDetailDialog(dialog);
+  previous.onclick = () => select(requested - 1);
+  next.onclick = () => select(requested + 1);
+  retry.onclick = () => { (next.disabled ? (previous.disabled ? close : previous) : next).focus({preventScroll:true}); select(requested); };
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    select(requested + (event.key === 'ArrowLeft' ? -1 : 1));
+  });
+  dialog.addEventListener('close', () => { clearPending(); endFade?.(); dialog.remove(); });
+  dialog.querySelector('.full-meal-caption').textContent = caption;
+  document.body.append(dialog);
+  showDetailDialog(dialog);
+  select(requested);
 }
 function bindPhotoViewers(host) {
   host.querySelectorAll('[data-photo]').forEach(button=>button.onclick=()=>{

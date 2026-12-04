@@ -8,7 +8,7 @@ function guideContext(extra = {}) {
     escapeHTML: text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
     ...extra
   });
-  for (const file of ['guide-movements', 'guide-benchmarks', 'guide-terms', 'guide-match',
+  for (const file of ['detail-dialog', 'guide-movements', 'guide-benchmarks', 'guide-terms', 'guide-match',
     'motion-strength', 'motion-bodyweight', 'motion-equipment', 'motion-muscle-ups', 'motion-timeline', 'motion-muscles', 'motion-muscle-view',
     'motion-3d-controls', 'motion-player', 'guide-movement-art', 'guide-term-art', 'guide']) {
     vm.runInContext(readPublicAsset(file + '.js'), context);
@@ -164,7 +164,7 @@ test('머슬업 검색은 두 기구를 보여주고 와드의 기구별 표기�
 
 test('movement guide loads video only on activation and returns focus without scrolling or changing route', () => {
   let current, frame, returned = false, pauses = 0, disposals = 0;
-  const host = { append(dialog) { current = dialog; } };
+  const host = { append(dialog) { current = dialog; dialog.isConnected = true; } };
   const simulator = { addEventListener() {} }, video = {};
   const document = {
     querySelector(selector) { return selector === '#app' ? host : current; },
@@ -172,7 +172,7 @@ test('movement guide loads video only on activation and returns focus without sc
       if (tag === 'iframe') return { focus() {} };
       return {
         setAttribute() {}, showModal() { this.open = true; },
-        remove() { current = null; }, close() { this.onclose(); },
+        remove() { this.isConnected = false; current = null; }, close() { this.onclose(); },
         querySelector(selector) {
           if (selector === '[data-motion-player]') return simulator;
           if (selector === '.guide-demo') return video;

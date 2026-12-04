@@ -5,7 +5,7 @@ const groups = {
     'index.html',
   ],
   'client/app': [
-    'app.js', 'styles.css', 'box.css', 'club-theme.css', 'mobile-nav.css', 'mobile-nav.js',
+    'app.js', 'styles.css', 'box.css', 'club-theme.css', 'mobile-nav.css', 'mobile-nav.js', 'detail-dialog.js',
   ],
   'client/members': [
     'member-management.js', 'memberships.css', 'recovery.js', 'notifications.css',

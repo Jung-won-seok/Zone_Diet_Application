@@ -293,17 +293,19 @@ function openGuideEntry(id, opener) {
   dialog.innerHTML = guideDetail(entry, Boolean(session && !session.isAdmin && !session.pendingApproval), motion);
   host.append(dialog);
   dialog.onclose = () => {
+    if (!dialog.isConnected) return;
     removeGuideDialog(dialog);
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   };
   dialog.onclick = event => {
-    if (event.target.closest('.guide-close') || event.target.closest('.guide-history a')) {
+    if (event.target.closest('.guide-close')) { closeDetailDialog(dialog); return; }
+    if (event.target.closest('.guide-history a')) {
       dialog.close();
       return;
     }
     if (event.target === dialog) {
       const rect = dialog.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeDetailDialog(dialog);
       return;
     }
     const play = event.target.closest('[data-guide-video]');
@@ -319,7 +321,7 @@ function openGuideEntry(id, opener) {
       frame.focus({ preventScroll: true });
     }
   };
-  dialog.showModal();
+  showDetailDialog(dialog);
   const simulator = dialog.querySelector('[data-motion-player]');
   if (simulator) {
     const player = mountMovementPlayer(simulator, motion);

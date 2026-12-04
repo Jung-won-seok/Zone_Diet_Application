@@ -48,3 +48,23 @@ body .login-shell{min-height:100svh}
 @media(max-width:380px){
   .field-row{grid-template-columns:1fr}
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.guide-dialog, .photo-dialog)[open] {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 160ms ease-out, transform 160ms cubic-bezier(.22,.7,.2,1);
+  }
+  :is(.guide-dialog, .photo-dialog)[open]::backdrop { opacity: 1; transition: opacity 150ms ease-out; }
+  @starting-style {
+    :is(.guide-dialog, .photo-dialog)[open] { opacity: 0; transform: translateY(8px); }
+    :is(.guide-dialog, .photo-dialog)[open]::backdrop { opacity: 0; }
+  }
+  :is(.guide-dialog, .photo-dialog)[open][data-closing] {
+    opacity: 0;
+    transform: translateY(6px);
+    transition-duration: 120ms;
+    pointer-events: none;
+  }
+  :is(.guide-dialog, .photo-dialog)[open][data-closing]::backdrop { opacity: 0; transition-duration: 120ms; }
+}
