@@ -267,7 +267,7 @@
     background: #e7f0da;
     pointer-events: none;
     z-index: 0;
-    transition: transform 220ms cubic-bezier(.2, .8, .2, 1), width 220ms ease;
+    transition: transform 240ms cubic-bezier(.25,.7,.25,1);
   }
 
   body .sidebar.has-nav-indicator nav :is(a, button).active,
@@ -317,16 +317,16 @@
 
 /* Keep the tabs stationary while only the page content travels. */
 #app[data-tab-slide] {
-  --tab-enter: min(24vw, 156px);
-  --tab-leave: calc(-1 * var(--tab-enter));
+  --tab-enter: min(20vw, 112px);
+  --tab-leave: calc(-.65 * var(--tab-enter));
 }
 #app[data-tab-slide="back"] {
-  --tab-enter: max(-24vw, -156px);
+  --tab-enter: max(-20vw, -112px);
 }
 main:has(> #app[data-tab-slide]) { overflow-x: clip; }
 
 @keyframes tab-slide-in {
-  from { opacity: .2; transform: translateX(var(--tab-enter)); }
+  from { opacity: .35; transform: translateX(var(--tab-enter)); }
   to { opacity: 1; transform: translateX(0); }
 }
 @keyframes tab-slide-out {
@@ -345,8 +345,8 @@ main:has(> #app[data-tab-slide]) { overflow-x: clip; }
     object-position: left top;
     mix-blend-mode: normal;
   }
-  #app[data-tab-slide]::view-transition-old(root) { animation: tab-slide-out 220ms ease-out both; }
-  #app[data-tab-slide]::view-transition-new(root) { animation: tab-slide-in 280ms cubic-bezier(.22,.72,.22,1) both; }
+  #app[data-tab-slide]::view-transition-old(root) { animation: tab-slide-out 200ms cubic-bezier(.25,.7,.25,1) both; }
+  #app[data-tab-slide]::view-transition-new(root) { animation: tab-slide-in 240ms cubic-bezier(.25,.7,.25,1) both; }
   .zonda-toggle::after { transition: transform 200ms ease; }
 }
 

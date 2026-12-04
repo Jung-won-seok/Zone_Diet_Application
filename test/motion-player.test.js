@@ -26,6 +26,10 @@ function fixture() {
   const controls = new Map(['canvas', 'play', 'play-label', 'icon', 'rate', 'rates', 'time', 'current', 'label', 'muscles', 'camera']
     .map(key => [key, new Control()]));
   controls.get('rates').hidden = true;
+  Object.assign(controls.get('canvas'), {
+    clientWidth: 320, clientHeight: 220, closest: () => null,
+    setPointerCapture() {}, hasPointerCapture: () => false,
+  });
   const speeds = [0.5, 0.75, 1, 1.25, 1.5].map(speed => {
     const button = new Control();
     button.dataset.motionSpeed = String(speed);
@@ -56,7 +60,8 @@ function fixture() {
     }
   });
   const document = new Control();
-  let now = 0, next = 0, disconnected = false;
+  let now = 0, next = 0, disconnected = false, notifyResize;
+  const drawWidths = [];
   const frames = new Map(), draws = [], draws3D = [], muscleUpdates = [];
   const ui = vm.createContext({
     escapeHTML: value => value,
@@ -75,6 +80,7 @@ function fixture() {
     requestAnimationFrame(callback) { frames.set(++next, callback); return next; },
     cancelAnimationFrame(id) { frames.delete(id); },
     ResizeObserver: class {
+      constructor(callback) { notifyResize = width => callback([{ contentRect: { width } }]); }
       observe() {}
       disconnect() { disconnected = true; }
     },
@@ -84,7 +90,8 @@ function fixture() {
       assert.equal(regions, muscleUpdates.at(-1));
       draws.push(pose.time);
     },
-    drawMovementPose3D(canvas, definition, pose, regions, view) {
+    drawMovementPose3D(canvas, definition, pose, regions, view, width) {
+      drawWidths.push(width);
       assert.equal(canvas, controls.get('canvas'));
       assert.equal(definition, motion);
       draws3D.push({ time: pose.time, regions, yaw: view.yaw });
@@ -99,7 +106,7 @@ function fixture() {
   const player = ui.mountMovementPlayer(root, motion);
   return {
     player, ui, root, document, frames, steps, controls, draws, draws3D, muscleUpdates, modes, presets, speeds, disconnected: () => disconnected,
-    el: key => controls.get(key),
+    el: key => controls.get(key), resize: notifyResize, drawWidths,
     elapse(ms) { now += ms; },
     tick(ms) {
       now += ms;
@@ -256,4 +263,48 @@ test('탭이 숨겨진 동안은 그리지 않고 복귀하면 반복 재생을 
   f.tick(1000);
   assert.equal(f.draws.length, count);
   assert.equal(f.frames.size, 0);
+});
+
+
+test('드래그와 크기 변경은 프레임마다 마지막 시점과 너비로 한 번만 그린다', () => {
+  const f = fixture(), canvas = f.el('canvas');
+  f.modes[1].fire('click');
+  const point = (type, x) => canvas.fire(type, {
+    button: 0, pointerType: 'mouse', pointerId: 1, clientX: x, clientY: 0,
+  });
+  point('pointerdown', 0);
+  const initial = f.draws3D.length;
+  for (let x = 1; x <= 12; x++) point('pointermove', x);
+  f.resize(480);
+  assert.equal(f.frames.size, 1);
+  assert.equal(f.draws3D.length, initial);
+  f.tick(16);
+  assert.equal(f.draws3D.length, initial + 1);
+  assert.ok(Math.abs(f.draws3D.at(-1).yaw - (0.48 + 12 * 2 * Math.PI / 320)) < 1e-8);
+  assert.equal(f.drawWidths.at(-1), 480);
+  f.el('play').fire('click');
+  const before = f.draws3D.length;
+  point('pointermove', 40); f.resize(490);
+  assert.equal(f.frames.size, 1);
+  f.tick(16);
+  assert.equal(f.draws3D.length, before + 1);
+  assert.equal(f.drawWidths.at(-1), 490);
+  f.player.pause();
+  point('pointermove', 45);
+  f.player.dispose();
+  assert.equal(f.frames.size, 0);
+});
+
+test('재생 숫자는 초당 약 열 번 갱신하고, 일시정지하면 정확한 위치가 바로 표시된다', () => {
+  const f = fixture();
+  f.el('play').fire('click');
+  for (let i = 0; i < 6; i++) f.tick(16);
+  assert.equal(f.el('time').value, '0.10');
+  assert.equal(f.el('current').textContent, '0.00');
+  f.tick(16);
+  assert.equal(f.el('current').textContent, '0.11');
+  f.elapse(12);
+  f.player.pause();
+  assert.equal(f.el('current').textContent, '0.12');
+  assert.equal(f.el('time').attrs['aria-valuetext'], '0.12초, 준비');
 });

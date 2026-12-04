@@ -369,14 +369,14 @@ const drawMovementPose3D = (() => {
       );
   }
 
-  return function draw(canvas, motion, pose, regions = [], view = {}) {
+  return function draw(canvas, motion, pose, regions = [], view = {}, cssWidth = canvas.clientWidth || 320) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return false;
     const width = Math.max(
       1,
       Math.min(
         720,
-        Math.round((canvas.clientWidth || 320) * Math.max(1.4, Math.min(2, window.devicePixelRatio || 1)))
+        Math.round(cssWidth * Math.max(1.4, Math.min(2, window.devicePixelRatio || 1)))
       )
     );
     const height = Math.max(1, Math.round((width * 220) / 320));

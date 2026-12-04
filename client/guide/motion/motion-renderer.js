@@ -325,10 +325,9 @@ const movementDrawing = (() => {
   return { stage, athlete, gear };
 })();
 
-function drawMovementPose(canvas, motion, pose, regionIds = []) {
+function drawMovementPose(canvas, motion, pose, regionIds = [], cssWidth = canvas.clientWidth || 320) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
-  const cssWidth = canvas.clientWidth || 320;
   const pixelWidth = Math.round(cssWidth * Math.min(window.devicePixelRatio || 1, 3));
   const pixelHeight = Math.round(pixelWidth * 220 / 320);
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

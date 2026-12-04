@@ -115,9 +115,10 @@ function setProgramMenuOpen(open, focusToggle = false) {
     menu.hidden = !open;
     return;
   }
-  const speed = open ? 1 : -1.35;
+  const speed = open ? 1 : -1.25;
   if (folderAnimation) {
-    folderAnimation.playbackRate = speed;
+    // Preserve the compositor's current position even on a rapid second tap.
+    folderAnimation.updatePlaybackRate(speed);
     folderAnimation.play();
     return;
   }
@@ -129,11 +130,11 @@ function setProgramMenuOpen(open, focusToggle = false) {
   const scale = Math.min(button.width / panel.width, button.height / panel.height, .6) * .86;
   const x = button.left + (button.width - panel.width * scale) / 2 - panel.left;
   const y = button.top + (button.height - panel.height * scale) / 2 - panel.top;
-  const duration = 340;
+  const duration = 320;
   const animation = menu.animate([
     {transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0},
     {transform: 'translate(0, 0) scale(1)', opacity: 1},
-  ], {duration, easing: 'cubic-bezier(.22,.78,.2,1)', fill: 'both'});
+  ], {duration, easing: 'cubic-bezier(.38,.06,.24,1)', fill: 'both'});
   folderAnimation = animation;
   if (!open) { animation.currentTime = duration; animation.playbackRate = speed; }
   animation.onfinish = () => {
@@ -345,9 +346,9 @@ function render(loadingProgram = false, fromTabButton = false) {
   } else {
     paint();
     const animation = app.animate?.([
-      {transform: 'translateX(var(--tab-enter))', opacity: 0.45},
+      {transform: 'translateX(var(--tab-enter))', opacity: .35},
       {transform: 'translateX(0)', opacity: 1},
-    ], {duration: 250, easing: 'cubic-bezier(.22,.72,.22,1)'});
+    ], {duration: 240, easing: 'cubic-bezier(.25,.7,.25,1)'});
     if (!animation) { delete app.dataset.tabSlide; return; }
     stop = () => animation.cancel();
     finished = animation.finished;

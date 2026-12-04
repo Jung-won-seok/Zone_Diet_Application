@@ -22,7 +22,7 @@ function movement3DControlsView() {
   </div>`;
 }
 
-function mountMovementCamera(canvas, controls, onChange) {
+function mountMovementCamera(canvas, controls, onChange, onGesture = onChange) {
   const buttons = Array.from(controls.querySelectorAll('[data-camera-view]'));
   const zoomButtons = Array.from(controls.querySelectorAll('[data-camera-zoom]'));
   const scale = controls.querySelector('[data-camera-scale]');
@@ -38,7 +38,7 @@ function mountMovementCamera(canvas, controls, onChange) {
 
   function getView() { return { yaw, pitch, zoom }; }
 
-  function setZoom(value) {
+  function setZoom(value, notify = onChange) {
     const bounded = Math.min(maxZoom, Math.max(minZoom, value));
     if (bounded === zoom) return;
     zoom = bounded;
@@ -46,10 +46,10 @@ function mountMovementCamera(canvas, controls, onChange) {
     for (const button of zoomButtons) {
       button.disabled = button.dataset.cameraZoom === 'in' ? zoom === maxZoom : zoom === minZoom;
     }
-    onChange(getView());
+    notify(getView());
   }
 
-  function setView(nextYaw, nextPitch) {
+  function setView(nextYaw, nextPitch, notify = onChange) {
     yaw = Math.atan2(Math.sin(nextYaw), Math.cos(nextYaw));
     pitch = Math.max(-0.35, Math.min(0.85, nextPitch));
     for (const button of buttons) {
@@ -57,7 +57,7 @@ function mountMovementCamera(canvas, controls, onChange) {
       const selected = Math.abs(yaw - preset.yaw) < 0.001 && Math.abs(pitch - preset.pitch) < 0.001;
       button.setAttribute('aria-pressed', String(selected));
     }
-    onChange(getView());
+    notify(getView());
   }
 
   function endPointer(id) {
@@ -114,7 +114,8 @@ function mountMovementCamera(canvas, controls, onChange) {
       return;
     }
     const scroller = canvas.closest('dialog');
-    drag = { x: point.x, y: point.y, yaw, pitch, mode: null, scroller, scrollTop: scroller?.scrollTop ?? 0 };
+    drag = { x: point.x, y: point.y, yaw, pitch, mode: null, scroller, scrollTop: scroller?.scrollTop ?? 0,
+      width: Math.max(200, canvas.clientWidth), height: Math.max(140, canvas.clientHeight) };
   }, listeners);
   canvas.addEventListener('pointermove', event => {
     const point = pointers.get(event.pointerId);
@@ -123,7 +124,7 @@ function mountMovementCamera(canvas, controls, onChange) {
     point.y = event.clientY;
     if (pointers.size === 2) {
       const span = distanceBetweenPointers();
-      if (span >= 1 && pinchSpan >= 1) setZoom(zoom * span / pinchSpan);
+      if (span >= 1 && pinchSpan >= 1) setZoom(zoom * span / pinchSpan, onGesture);
       pinchSpan = span;
       return;
     }
@@ -140,8 +141,7 @@ function mountMovementCamera(canvas, controls, onChange) {
     if (!dx && !dy && !drag.mode) return;
     drag.mode = 'orbit';
     canvas.setAttribute('data-camera-dragging', '');
-    setView(drag.yaw + dx * 2 * Math.PI / Math.max(200, canvas.clientWidth),
-      drag.pitch - dy * 2 / Math.max(140, canvas.clientHeight));
+    setView(drag.yaw + dx * 2 * Math.PI / drag.width, drag.pitch - dy * 2 / drag.height, onGesture);
   }, listeners);
   for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(eventName, event => endPointer(event.pointerId), listeners);

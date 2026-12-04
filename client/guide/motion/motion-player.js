@@ -62,21 +62,35 @@ function mountMovementPlayer(root, motion) {
   let activeRegions = [];
   let viewMode = '2d';
   let currentPose;
-  const camera = mountMovementCamera(canvas, root.querySelector('[data-motion-camera]'), drawPose);
+  let canvasWidth = canvas.clientWidth || 320;
+  let queuedDraw = null, lastClockUpdate = -Infinity;
+  const camera = mountMovementCamera(canvas, root.querySelector('[data-motion-camera]'), drawPose, queuePoseDraw);
 
-  function drawPose() {
-    if (!currentPose) return;
-    if (viewMode === '3d') drawMovementPose3D(canvas, motion, currentPose, activeRegions, camera.getView());
-    else drawMovementPose(canvas, motion, currentPose, activeRegions);
+  // Playback already draws the newest camera view on its next frame.
+  function queuePoseDraw() {
+    if (!playing && queuedDraw === null) queuedDraw = requestAnimationFrame(drawPose);
   }
 
-  function render() {
+  function drawPose() {
+    if (queuedDraw !== null) cancelAnimationFrame(queuedDraw);
+    queuedDraw = null;
+    if (!currentPose) return;
+    if (viewMode === '3d') drawMovementPose3D(canvas, motion, currentPose, activeRegions, camera.getView(), canvasWidth);
+    else drawMovementPose(canvas, motion, currentPose, activeRegions, canvasWidth);
+  }
+
+  function render(frameTime) {
     const { pose, phaseIndex } = sampleMovementPose(motion, time);
     currentPose = pose;
     const phase = motion.frames[phaseIndex].label;
-    range.value = time.toFixed(2);
-    range.setAttribute('aria-valuetext', `${time.toFixed(2)}초, ${phase}`);
-    clock.textContent = time.toFixed(2);
+    const position = time.toFixed(2);
+    range.value = position;
+    // Keep the scrubber fluid. Refresh the written time immediately on explicit input and phase changes.
+    if (frameTime === undefined || frameTime - lastClockUpdate >= 100 || phaseIndex !== shownPhase) {
+      lastClockUpdate = frameTime ?? performance.now();
+      range.setAttribute('aria-valuetext', `${position}초, ${phase}`);
+      if (clock.textContent !== position) clock.textContent = position;
+    }
     if (phaseIndex !== shownPhase) {
       shownPhase = phaseIndex;
       activeRegions = getMovementMuscles(motion.id, phaseIndex);
@@ -123,7 +137,7 @@ function mountMovementPlayer(root, motion) {
     frameId = null;
     if (!playing || lastTick === null) return;
     advance(now);
-    render();
+    render(now);
     frameId = requestAnimationFrame(tick);
   }
   function pause() {
@@ -189,8 +203,12 @@ function mountMovementPlayer(root, motion) {
     }
   }, options);
   render();
-  const resize = new ResizeObserver(() => {
-    if (!events.signal.aborted) drawPose();
+  const resize = new ResizeObserver(([entry]) => {
+    const width = Math.round(entry.contentRect.width);
+    if (!events.signal.aborted && width > 0 && width !== canvasWidth) {
+      canvasWidth = width;
+      queuePoseDraw();
+    }
   });
   resize.observe(canvas);
   return {
@@ -198,6 +216,8 @@ function mountMovementPlayer(root, motion) {
     dispose() {
       stop();
       resize.disconnect();
+      if (queuedDraw !== null) cancelAnimationFrame(queuedDraw);
+      queuedDraw = null;
       camera.dispose();
       events.abort();
     }
