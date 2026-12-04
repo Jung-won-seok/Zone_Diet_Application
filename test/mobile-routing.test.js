@@ -90,7 +90,7 @@ function fixture(hash = '#record/2026-11-10', {isAdmin = false, zondaParticipant
     mealsHasUnsaved:()=>flags.meal,naverIsDirty:()=>flags.naver,adminIsDirty:()=>flags.admin,
     boxMembersIsDirty:()=>flags.boxMember, reservationsView:()=>'<div>수업 예약</div>', boxMembersView:()=>'<div>박스 회원 관리</div>',
     showAccountRecovery(){return false;}, mountWodPreview(){},
-    wodView:()=>'<div>오늘의 와드</div>', wodIsDirty:()=>flags.wod,
+    wodView:()=>'<div>오늘의 와드</div>', wodIsDirty:()=>flags.wod || flags.wodSaving, wodIsSaving:()=>flags.wodSaving,
     guideView:()=>'<div>크로스핏 가이드</div>', mountGuide(){navState.guideMounted=true;}, cleanupGuide(){},
     mountWod(date){navState.wodDate=date;navState.wodMounts=(navState.wodMounts||0)+1;},
     restoreWodDate(){navState.restoredWodDate=navState.wodDate;}, cleanupWod(){flags.wod=false;},
@@ -452,4 +452,21 @@ test('a superseded category slide cannot mount a stale page or clear its replace
   await f.navigate('#guide');
   assert.equal(f.active, 'guide');
   assert.equal(slides.length, 3);
+});
+
+
+test('저장 중인 와드는 이탈 확인을 띄우지 않고 응답 전까지 날짜 이동과 로그아웃을 보류한다', async () => {
+  const f = fixture('#wod/2026-11-10');
+  f.flags.answer = true;
+  f.flags.wodSaving = true;
+  await f.navigate('#wod/2026-11-09');
+  assert.equal(f.location.hash, '#wod/2026-11-10');
+  assert.equal(f.navState.restoredWodDate, '2026-11-10');
+  await f.ctx.logout();
+  assert.equal(f.prompts.length, 0);
+  assert.equal(f.calls.some(call => call.url === '/api/logout'), false);
+  assert.equal(f.unload().prevented, true);
+  f.flags.wodSaving = false;
+  await f.navigate('#guide');
+  assert.equal(f.active, 'guide');
 });

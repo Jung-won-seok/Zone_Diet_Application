@@ -234,6 +234,7 @@ function renderShell(page) {
 }
 async function logout() {
   if (navigationPending || personalSaving) return;
+  if (wodIsSaving()) { toast('와드를 저장하고 있어요. 저장이 끝난 뒤 로그아웃해주세요.'); return; }
   if (wodIsDirty() && !confirm('저장하지 않은 와드 입력을 버리고 로그아웃할까요?')) return;
   if (boxMembersIsDirty() && !confirm('회원 등록 화면에서 나가시겠어요?')) return;
   if (personalIsDirty() && !confirm('저장하지 않은 기록을 버리고 로그아웃할까요?')) return;
@@ -481,6 +482,7 @@ window.addEventListener('hashchange', async () => {
       if (mealDate && mealPage) mealDate.value = mealPage.date;
       if (wodIsDirty()) {
         restoreWodDate();
+        if (wodIsSaving()) { toast('와드를 저장하고 있어요. 저장이 끝난 뒤 이동해주세요.'); return; }
         if (!confirm('저장하지 않은 와드 입력을 버리고 이동할까요?')) return;
       }
       if (personalSaving) { toast('기록을 저장하고 있어요. 저장이 끝난 뒤 이동해주세요.'); return; }

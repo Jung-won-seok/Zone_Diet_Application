@@ -64,6 +64,7 @@ function confirmMealDiscard() {
 }
 function cleanupMeals() {
   mealEpoch++;
+  mealPage?.readController?.abort();
   document.querySelector('#meal-dialog')?.remove();
   document.querySelector('#meal-gallery-dialog')?.remove();
   mealPage = null;
@@ -80,10 +81,12 @@ function mealLoadingView(page, date) {
 }
 async function mountMeals(page, date) {
   const epoch = ++mealEpoch;
-  mealPage = {epoch, page, date, data:null, selectedMeal:'breakfast', draftPhotos:null, captionDraft:'', foodsDraft:null, dayDraft:null, dayEntry:null, dayBusy:false, busy:false, converting:false, fileToken:0};
+  mealPage?.readController?.abort();
+  const readController = new AbortController();
+  mealPage = {epoch, readController, page, date, data:null, selectedMeal:'breakfast', draftPhotos:null, captionDraft:'', foodsDraft:null, dayDraft:null, dayEntry:null, dayBusy:false, busy:false, converting:false, fileToken:0};
   try {
     const endpoint = page === 'board' ? '/api/reports' : '/api/meals';
-    const data = await api(`${endpoint}?date=${encodeURIComponent(date)}`);
+    const data = await api(`${endpoint}?date=${encodeURIComponent(date)}`, {signal:readController.signal});
     if (mealEpoch !== epoch) return;
     mealPage.data = data;
     if (page === 'today') {
@@ -96,6 +99,8 @@ async function mountMeals(page, date) {
     if (mealEpoch !== epoch || !document.querySelector('#meal-content')) return;
     document.querySelector('#meal-content').innerHTML = `<div class="card empty-state"><p>${escapeHTML(error.message)}</p><button type="button" class="button secondary" id="retry-meals">다시 불러오기</button></div>`;
     document.querySelector('#retry-meals').onclick = () => mountMeals(page, date);
+  } finally {
+    if (mealPage?.epoch === epoch) mealPage.readController = null;
   }
 }
 function dateControls() {
@@ -169,16 +174,18 @@ function foodInputsView() {
     <p>음식별로 먹은 양과 영양정보를 입력하세요. 모르는 값은 비워두세요.</p>
     <div id="meal-foods">${mealPage.foodsDraft.map(foodRowView).join('')}</div><button class="button secondary" type="button" id="add-meal-food">＋ 음식 추가</button></section>`;
 }
+function recordedMealCount() {
+  return mealPage.data.posts.filter(post => post.memberId === session.id).length + ' / 3끼 기록';
+}
 function dailyBlocksView() {
-  const posts = mealPage.data.posts.filter(post => post.memberId === session.id);
   const inputs = Object.entries(MEAL_BLOCK_NAMES).map(([key, label]) => `<label for="day-block-${key}">${label} <small>(블록)</small>
     <input id="day-block-${key}" data-block="${key}" type="number" inputmode="decimal" min="0" max="300" step="0.01" value="${escapeHTML(mealPage.dayDraft[key])}"></label>`).join('');
   return `<section class="card meal-day-summary" aria-labelledby="meal-day-title">
-    <div class="card-heading"><h2 id="meal-day-title">하루 탄단지 블록</h2><span class="badge">${posts.length} / 3끼 기록</span></div>
+    <div class="card-heading"><h2 id="meal-day-title">하루 탄단지 블록</h2><span class="badge" data-recorded-meals>${recordedMealCount()}</span></div>
     <form id="daily-block-form"><div class="day-block-inputs">${inputs}</div><p class="form-error" role="alert" id="day-block-error"></p>
     <button type="submit" class="button">하루 블록 저장</button></form></section>`;
 }
-function bindNutritionForms(host) {
+function bindFoodInputs(host) {
   const foods = host.querySelector('#meal-foods');
   function appendFood() {
     const food = foodDrafts([])[0], index = mealPage.foodsDraft.length;
@@ -216,6 +223,8 @@ function bindNutritionForms(host) {
     appendFood();
     foods.lastElementChild.querySelector('[data-field="name"]').focus();
   };
+}
+function bindDailyBlocks(host) {
   const dayForm = host.querySelector('#daily-block-form');
   dayForm.oninput = ({target}) => { mealPage.dayDraft[target.dataset.block] = target.value; };
   dayForm.onsubmit = saveDayBlocks;
@@ -307,10 +316,19 @@ function paintMeals() {
   bindPhotoViewers(host);
   document.querySelector('#preview-report')?.addEventListener('click', previewReport);
   if (page !== 'today' || !data.team) return;
+  bindDailyBlocks(host);
+  bindMealComposer(host);
+}
+function repaintMealComposer() {
+  const host = document.querySelector('#meal-content');
+  host.querySelector('.meal-composer').outerHTML = composerView();
+  bindMealComposer(host);
+}
+function bindMealComposer(host) {
   document.querySelectorAll('[data-meal]').forEach(button=>button.onclick=async()=>{
     if(mealPage.busy || mealPage.dayBusy || mealPage.selectedMeal===button.dataset.meal)return;
     if(mealDraftChanged()&&!await confirmMealDiscard())return;
-    mealPage.draftPhotos=null;mealPage.captionDraft='';mealPage.foodsDraft=null;mealPage.fileToken++;mealPage.converting=false;mealPage.selectedMeal=button.dataset.meal;paintMeals();
+    mealPage.draftPhotos=null;mealPage.captionDraft='';mealPage.foodsDraft=null;mealPage.fileToken++;mealPage.converting=false;mealPage.selectedMeal=button.dataset.meal;repaintMealComposer();
     document.querySelector('[data-meal][aria-pressed="true"]')?.focus({preventScroll:true});
   });
   host.querySelector('.upload-collection').addEventListener('click', event => {
@@ -321,7 +339,7 @@ function paintMeals() {
   document.querySelector('#meal-file').onchange=selectMealPhoto;
   document.querySelector('#meal-camera').onchange=selectMealPhoto;
   document.querySelector('#meal-caption').oninput=event=>{mealPage.captionDraft=event.target.value;};
-  bindNutritionForms(host);
+  bindFoodInputs(host);
   document.querySelector('#upload-preview').onclick=event=>{
     const button=event.target.closest('[data-remove-photo]');if(!button||mealPage.busy||mealPage.converting)return;
     mealPage.draftPhotos.splice(Number(button.dataset.removePhoto),1);
@@ -443,8 +461,18 @@ async function uploadMeal(event) {
     const body={expectedTeamId:current.data.team.id,date:current.date,meal:current.selectedMeal,caption:current.captionDraft.trim(),expectedVersion:post?.version||0,photos,foods};
     const data=await api('/api/meals',{method:'POST',body:JSON.stringify(body)});
     if(mealPage!==current)return;
-    if (!dailyBlocksChanged()) resetDailyDraft(data.dailyBlocks.find(entry => entry.memberId === session.id));
-    current.data=data;current.draftPhotos=null;current.captionDraft='';current.foodsDraft=null;current.busy=false;paintMeals();
+    // A focused number field may contain a partial decimal that still compares equal to the old value.
+    if (!document.activeElement?.closest('#daily-block-form [data-block]') && !dailyBlocksChanged()) {
+      resetDailyDraft(data.dailyBlocks.find(entry => entry.memberId === session.id));
+      for (const input of document.querySelectorAll('#daily-block-form [data-block]')) {
+        const value = current.dayDraft[input.dataset.block];
+        if (input.value !== value) input.value = value;
+      }
+    }
+    current.data=data;current.draftPhotos=null;current.captionDraft='';current.foodsDraft=null;current.busy=false;
+    if (!data.team) { paintMeals(); return; }
+    document.querySelector('[data-recorded-meals]').textContent = recordedMealCount();
+    repaintMealComposer();
     toast(`${MEAL_NAMES[current.selectedMeal]} 식단을 우리 팀에 저장했어요.`);
   } catch(error) {
     if(mealPage!==current)return;

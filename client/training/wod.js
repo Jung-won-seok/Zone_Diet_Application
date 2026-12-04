@@ -4,6 +4,10 @@ function wodView() {
       <p role="status">와드를 불러오는 중입니다.</p></div>`;
 }
 
+function wodIsSaving() {
+  return document.querySelector('#wod-page form')?.dataset.saving === 'true';
+}
+
 function wodIsDirty() {
   const form = document.querySelector('#wod-page form');
   return Boolean(form && (form.dataset.saving === 'true' ||
@@ -252,7 +256,7 @@ async function mountWod(date) {
   }
   root.onclick = event => {
     wodGuideClick(event);
-    if (!event.target.closest('[data-wod-reload]') || root.getAttribute('aria-busy') === 'true') return;
+    if (!event.target.closest('[data-wod-reload]') || root.getAttribute('aria-busy') === 'true' || wodIsSaving()) return;
     if (!wodIsDirty() || confirm('입력한 내용을 버리고 최신 정보를 불러올까요?')) void loadDay(true);
   };
   root.onchange = event => {
@@ -286,6 +290,7 @@ async function mountWod(date) {
       body.wodRevision = day.wod.revision;
       body.revision = day.result?.revision || 0;
     }
+    root.querySelector('[data-wod-reload]').hidden = true;
     form.dataset.saving = 'true';
     form.inert = true;
     message.textContent = '저장 중입니다.';
