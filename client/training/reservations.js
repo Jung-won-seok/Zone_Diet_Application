@@ -486,7 +486,16 @@ function mountReservations(date, calendarMode = 'week', changingDate = false) {
   host.onclick = event => {
     const mode = event.target.closest('[data-calendar-mode]')?.dataset.calendarMode;
     if (mode) {
-      if (mode !== page.calendarMode) { page.calendarMode = mode; paintReservationDay(page); }
+      if (mode !== page.calendarMode) {
+        page.calendarMode = mode;
+        if (page.displayedDay && page.busy && !page.data) {
+          paintReservationDay(page);
+        } else {
+          const focused = host.ownerDocument.activeElement;
+          host.querySelector('.booking-calendar').outerHTML = bookingCalendar(page);
+          restoreBookingFocus(host, focused);
+        }
+      }
       return;
     }
     const action = event.target.closest('[data-book-action]');

@@ -192,11 +192,10 @@ function bindWodHistory(panel, guideId = '') {
       const url = '/api/wod/history' + (filters.size ? '?' + filters : '');
       const page = await api(url);
       if (!panel.isConnected) return;
-      for (const row of page.items) {
-        list.insertAdjacentHTML('beforeend', `<li><a href="#wod/${escapeHTML(row.date)}">
-          <time>${escapeHTML(row.date)}</time><strong>${escapeHTML(row.title)}</strong>
-          <span>${escapeHTML(wodRecordSummary(row))}</span></a></li>`);
-      }
+      const rows = page.items.map(row => `<li><a href="#wod/${escapeHTML(row.date)}">
+        <time>${escapeHTML(row.date)}</time><strong>${escapeHTML(row.title)}</strong>
+        <span>${escapeHTML(wodRecordSummary(row))}</span></a></li>`).join('');
+      if (rows) list.insertAdjacentHTML('beforeend', rows);
       loaded = true;
       cursor = page.nextBefore;
       message.textContent = list.children.length ? '' : '아직 저장한 운동 기록이 없습니다.';

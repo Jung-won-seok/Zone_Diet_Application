@@ -90,7 +90,10 @@ test('가이드에서 열린 개인 기록은 첫 페이지부터 다음 페이�
     selector === 'ul' ? list : selector === 'button' ? more : status };
   const ui = loadUI({ api: async url => {
     requests.push(url);
-    return { items: [{ date: '2026-11-20', title: 'Fran', time: '8:30' }],
+    return { items: [
+      { date: '2026-11-21', title: 'Fran', time: '8:20' },
+      { date: '2026-11-20', title: 'Fran', time: '8:30' }
+    ],
       nextBefore: requests.length === 1 ? '2026-11-20' : null };
   } });
   ui.bindWodHistory(panel, 'fran');
@@ -100,4 +103,5 @@ test('가이드에서 열린 개인 기록은 첫 페이지부터 다음 페이�
   assert.deepEqual(requests, ['/api/wod/history?guide=fran', '/api/wod/history?guide=fran&before=2026-11-20']);
   assert.equal(more.hidden, true);
   assert.equal(rows.length, 2);
+  for (const batch of rows) assert.match(batch, /8:20[\s\S]*8:30/);
 });

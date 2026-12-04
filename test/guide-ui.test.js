@@ -17,9 +17,13 @@ function guideContext(extra = {}) {
 }
 
 function guideBrowser() {
-  const listeners = new Map();
+  const listeners = new Map(), frames = new Map();
+  let frameId = 0;
   const window = {
     scrollY: 0,
+    requestAnimationFrame(fn) { frames.set(++frameId, fn); return frameId; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+    flushFrame() { const queued = [...frames.values()]; frames.clear(); for (const fn of queued) fn(); },
     scrollTo(_x, y) { this.scrollY = y; },
     addEventListener: (type, handler) => listeners.set(type, handler),
     removeEventListener: type => listeners.delete(type)
@@ -45,8 +49,10 @@ test('guide searches across categories, combines filters with aliases and can re
   const ui = guideContext({ ...guideBrowser(), document: { querySelector: () => page, addEventListener() {} } });
   ui.mountGuide();
   assert.equal(filters[0]['aria-pressed'], 'true');
-  search.value = 't2b';
-  search.oninput();
+  const initialMarkup = results.innerHTML;
+  for (const value of ['t', 't2', 't2b']) { search.value = value; search.oninput(); }
+  assert.equal(results.innerHTML, initialMarkup);
+  ui.window.flushFrame();
   assert.match(results.innerHTML, /토투바/);
   assert.match(results.innerHTML, /Toes-to-Bar · T2B/);
   assert.equal(count.textContent, '검색 결과 1개');
@@ -54,12 +60,14 @@ test('guide searches across categories, combines filters with aliases and can re
   assert.match(results.innerHTML, /검색 결과가 없습니다/);
   search.value = 'Fran';
   search.oninput();
+  ui.window.flushFrame();
   assert.match(results.innerHTML, /data-guide-entry="fran"/);
   assert.match(results.innerHTML, /For Time<\/span> · 3라운드/);
   assert.match(results.innerHTML, /쓰러스터 · 풀업/);
   assert.equal(filters[2]['aria-pressed'], 'true');
   search.value = '';
   search.oninput();
+  ui.window.flushFrame();
   assert.match(results.innerHTML, /data-guide-entry="cindy"/);
   assert.doesNotMatch(results.innerHTML, /data-guide-entry="toes-to-bar"/);
 });
@@ -90,7 +98,7 @@ test('guide restores the originating search, category, position and result acros
   ui.mountGuide();
   assert.equal(browser.window.scrollY, 0);
   page.onclick({ target: filters[2] });
-  search.value = 'Fran'; search.oninput();
+  search.value = 'Fran'; search.oninput(); browser.window.flushFrame();
   browser.window.scrollY = 240;
   page.onclick({ target: fran });
   assert.equal(opened, 'fran');
@@ -111,6 +119,8 @@ test('guide restores the originating search, category, position and result acros
   assert.equal(browser.window.scrollY, 240);
   search.value = 'Cindy'; search.oninput();
   ui.cleanupGuide();
+  browser.window.flushFrame();
+  assert.match(results.innerHTML, /data-guide-entry="fran"/);
 
   // Native Back returns to Fran even though another guide visit changed its query.
   browser.history.state = original;

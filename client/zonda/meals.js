@@ -154,22 +154,20 @@ function mealPhotoPicker() {
     <p id="meal-photo-status" class="photo-processing-status" role="status"></p>
   </div>`;
 }
-function foodRowsView() {
-  return mealPage.foodsDraft.map((food, index) => {
-    const id = `food-${index}`;
-    const quantities = MealSummary.foodFields.map(({key, label, unit}) =>
-      `<label for="${id}-${key}">${label} <small>(${unit})</small><input id="${id}-${key}" data-field="${key}" type="number" min="0" step="any" inputmode="decimal" value="${escapeHTML(food[key])}"></label>`
-    ).join('');
-    return `<fieldset class="food-row" data-food-index="${index}"><legend>음식 ${index + 1}</legend>
-      <div class="food-name-line"><label for="${id}-name">음식 이름<input id="${id}-name" data-field="name" maxlength="100" placeholder="예: 공깃밥" value="${escapeHTML(food.name)}"></label>
-      <button class="button secondary" type="button" data-remove-food="${index}" aria-label="음식 ${index + 1} 삭제">삭제</button></div>
-      <div class="food-quantities">${quantities}</div></fieldset>`;
-  }).join('');
+function foodRowView(food, index) {
+  const id = `food-${index}`;
+  const quantities = MealSummary.foodFields.map(({key, label, unit}) =>
+    `<label for="${id}-${key}">${label} <small>(${unit})</small><input id="${id}-${key}" data-field="${key}" type="number" min="0" step="any" inputmode="decimal" value="${escapeHTML(food[key])}"></label>`
+  ).join('');
+  return `<fieldset class="food-row" data-food-index="${index}"><legend>음식 ${index + 1}</legend>
+    <div class="food-name-line"><label for="${id}-name">음식 이름<input id="${id}-name" data-field="name" maxlength="100" placeholder="예: 공깃밥" value="${escapeHTML(food.name)}"></label>
+    <button class="button secondary" type="button" data-remove-food="${index}" aria-label="음식 ${index + 1} 삭제">삭제</button></div>
+    <div class="food-quantities">${quantities}</div></fieldset>`;
 }
 function foodInputsView() {
   return `<section class="meal-food-editor" aria-labelledby="meal-food-title"><h3 id="meal-food-title">먹은 음식</h3>
     <p>음식별로 먹은 양과 영양정보를 입력하세요. 모르는 값은 비워두세요.</p>
-    <div id="meal-foods">${foodRowsView()}</div><button class="button secondary" type="button" id="add-meal-food">＋ 음식 추가</button></section>`;
+    <div id="meal-foods">${mealPage.foodsDraft.map(foodRowView).join('')}</div><button class="button secondary" type="button" id="add-meal-food">＋ 음식 추가</button></section>`;
 }
 function dailyBlocksView() {
   const posts = mealPage.data.posts.filter(post => post.memberId === session.id);
@@ -182,9 +180,21 @@ function dailyBlocksView() {
 }
 function bindNutritionForms(host) {
   const foods = host.querySelector('#meal-foods');
-  function redrawFoods(focusIndex) {
-    foods.innerHTML = foodRowsView();
-    foods.querySelector(`#food-${focusIndex}-name`).focus();
+  function appendFood() {
+    const food = foodDrafts([])[0], index = mealPage.foodsDraft.length;
+    mealPage.foodsDraft.push(food);
+    foods.insertAdjacentHTML('beforeend', foodRowView(food, index));
+  }
+  function renumberFood(row, index) {
+    row.dataset.foodIndex = index;
+    row.querySelector('legend').textContent = '음식 ' + (index + 1);
+    const remove = row.querySelector('[data-remove-food]');
+    remove.dataset.removeFood = index;
+    remove.setAttribute('aria-label', `음식 ${index + 1} 삭제`);
+    for (const field of row.querySelectorAll('[data-field]')) {
+      field.id = `food-${index}-${field.dataset.field}`;
+      field.closest('label').htmlFor = field.id;
+    }
   }
   foods.oninput = ({target}) => {
     const row = target.closest('[data-food-index]');
@@ -197,12 +207,14 @@ function bindNutritionForms(host) {
     if (!button) return;
     const index = Number(button.dataset.removeFood);
     mealPage.foodsDraft.splice(index, 1);
-    if (!mealPage.foodsDraft.length) mealPage.foodsDraft = foodDrafts([]);
-    redrawFoods(Math.min(index, mealPage.foodsDraft.length - 1));
+    button.closest('[data-food-index]').remove();
+    if (!mealPage.foodsDraft.length) appendFood();
+    else for (let i = index; i < foods.children.length; i++) renumberFood(foods.children[i], i);
+    foods.querySelector(`#food-${Math.min(index, mealPage.foodsDraft.length - 1)}-name`).focus();
   };
   host.querySelector('#add-meal-food').onclick = () => {
-    mealPage.foodsDraft.push(...foodDrafts([]));
-    redrawFoods(mealPage.foodsDraft.length - 1);
+    appendFood();
+    foods.lastElementChild.querySelector('[data-field="name"]').focus();
   };
   const dayForm = host.querySelector('#daily-block-form');
   dayForm.oninput = ({target}) => { mealPage.dayDraft[target.dataset.block] = target.value; };
@@ -327,30 +339,46 @@ async function loadMealImage(source) {
     const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('사진을 읽지 못했어요. 다른 사진으로 다시 시도해주세요.'));img.src=source;
   });
 }
-function compressMealImage(photo,limit) {
+function readMealPhotoData(blob) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(new Error('사진을 읽지 못했어요. 다시 시도해주세요.'));
+    reader.readAsDataURL(blob);
+  });
+}
+async function compressMealImage(photo,limit,isCurrent) {
   if(!photo.naturalWidth||!photo.naturalHeight)throw new Error('사진 크기를 확인할 수 없습니다.');
   const canvas=document.createElement('canvas');
+  const checkCurrent=()=>{if(isCurrent && !isCurrent()) throw new Error('사진 준비가 취소되었습니다.');};
+  let previousWidth=0,previousHeight=0;
   for(const maximum of [1280,1024,800,640,480]) {
     const scale=Math.min(1,maximum/Math.max(photo.naturalWidth,photo.naturalHeight));
-    canvas.width=Math.max(1,Math.round(photo.naturalWidth*scale));canvas.height=Math.max(1,Math.round(photo.naturalHeight*scale));
+    const width=Math.max(1,Math.round(photo.naturalWidth*scale)),height=Math.max(1,Math.round(photo.naturalHeight*scale));
+    if(width===previousWidth && height===previousHeight)continue;
+    checkCurrent();
+    canvas.width=previousWidth=width;canvas.height=previousHeight=height;
     const context=canvas.getContext('2d');
     if(!context)throw new Error('이 브라우저에서 사진을 준비하지 못했어요. 다시 시도해주세요.');
     context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(photo,0,0,canvas.width,canvas.height);
     for(const quality of [.8,.68,.56,.44]) {
-      const data=canvas.toDataURL('image/jpeg',quality);
-      if(data.startsWith('data:image/jpeg;base64,')&&data.length<=limit)return data;
+      checkCurrent();
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+      checkCurrent();
+      if (!blob || blob.type !== 'image/jpeg') throw new Error('사진을 JPG로 변환하지 못했어요.');
+      if ('data:image/jpeg;base64,'.length+4*Math.ceil(blob.size/3)<=limit) return readMealPhotoData(blob);
     }
   }
   throw new Error('사진 용량이 너무 큽니다. 더 작은 사진을 선택해주세요.');
 }
-async function prepareMealPhoto(file) {
+async function prepareMealPhoto(file,isCurrent) {
   if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('JPG, PNG, WebP 사진을 선택해주세요. HEIC 사진은 JPG로 변환해주세요.');
   if(file.size>20*1024*1024)throw new Error('사진 한 장당 20MB 이하로 선택해주세요.');
   const source=URL.createObjectURL(file);
-  try {return compressMealImage(await loadMealImage(source),MAX_PHOTO_ENCODED);}
+  try {return await compressMealImage(await loadMealImage(source),MAX_PHOTO_ENCODED,isCurrent);}
   finally {URL.revokeObjectURL(source);}
 }
-async function fitMealPhotoBudget(photos) {
+async function fitMealPhotoBudget(photos,isCurrent) {
   const total=photos.reduce((sum,photo)=>sum+(photo.imageData?.length||0),0);
   if(total<=MAX_MEAL_ENCODED)return photos;
   const newCount=photos.filter(photo=>photo.imageData).length;
@@ -358,7 +386,7 @@ async function fitMealPhotoBudget(photos) {
   const result=[];
   for(const photo of photos) {
     if(!photo.imageData || photo.imageData.length<=allowance){result.push(photo);continue;}
-    const imageData=compressMealImage(await loadMealImage(photo.imageData),allowance);
+    const imageData=await compressMealImage(await loadMealImage(photo.imageData),allowance,isCurrent);
     result.push({...photo,imageData});
   }
   return result;
@@ -367,6 +395,7 @@ async function selectMealPhoto(event) {
   const files=Array.from(event.target.files||[]);event.target.value='';
   if(!files.length || !mealPage || mealPage.busy || mealPage.converting)return;
   const current=mealPage, token=++current.fileToken;
+  const isCurrent=()=>mealPage===current && current.fileToken===token;
   const errorNode=document.querySelector('#meal-upload-error');errorNode.textContent='';
   const available=MAX_MEAL_PHOTOS-current.draftPhotos.length;
   if(files.length>available){errorNode.textContent=available?`사진은 한 끼에 ${MAX_MEAL_PHOTOS}장까지 올릴 수 있어요. ${available}장 이하로 추가해주세요.`:'사진이 6장 있어요. 기존 사진을 빼면 새 사진을 추가할 수 있어요.';return;}
@@ -376,11 +405,11 @@ async function selectMealPhoto(event) {
     for(const [index,file] of files.entries()) {
       if(mealPage!==current||current.fileToken!==token)return;
       document.querySelector('#meal-photo-status').textContent=`사진 준비 중 ${index+1} / ${files.length}장…`;
-      try {additions.push({key:`new-${++mealPhotoSequence}`,imageData:await prepareMealPhoto(file)});}
+      try {additions.push({key:`new-${++mealPhotoSequence}`,imageData:await prepareMealPhoto(file,isCurrent)});}
       catch(error){errors.push(`${file.name}: ${error.message}`);}
     }
     if(mealPage!==current||current.fileToken!==token)return;
-    const photos=await fitMealPhotoBudget([...current.draftPhotos,...additions]);
+    const photos=await fitMealPhotoBudget([...current.draftPhotos,...additions],isCurrent);
     if(mealPage!==current||current.fileToken!==token)return;
     current.draftPhotos=photos;updateDraftPhotos();
     errorNode.textContent=errors.join(' ');

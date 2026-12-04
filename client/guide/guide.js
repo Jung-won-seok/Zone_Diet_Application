@@ -139,7 +139,13 @@ function mountGuide() {
   function saveBeforeLink(event) {
     if (event.target.closest('a[href]')) saveEntry();
   }
+  let searchFrame = null;
+  function cancelSearchFrame() {
+    if (searchFrame !== null) window.cancelAnimationFrame(searchFrame);
+    searchFrame = null;
+  }
   function update() {
+    cancelSearchFrame();
     const node = page.querySelector('[data-guide-results]');
     const { category, query } = visit;
     if (lastGuideResults?.owner === owner && lastGuideResults.category === category && lastGuideResults.query === query) {
@@ -170,7 +176,10 @@ function mountGuide() {
   query.oninput = () => {
     visit.query = query.value;
     visit.entry = '';
-    update();
+    if (searchFrame === null) searchFrame = window.requestAnimationFrame(() => {
+      searchFrame = null;
+      update();
+    });
   };
   update();
   window.scrollTo(0, visit.scrollY);
@@ -183,6 +192,7 @@ function mountGuide() {
   window.addEventListener('pagehide', saveEntry);
   document.addEventListener('click', saveBeforeLink, true);
   stopTrackingGuideList = () => {
+    cancelSearchFrame();
     window.removeEventListener('scroll', rememberScroll);
     window.removeEventListener('pagehide', saveEntry);
     document.removeEventListener('click', saveBeforeLink, true);
