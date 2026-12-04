@@ -79,9 +79,15 @@ function fixture(options = {}) {
     else link.removeAttribute('aria-current');
   });
   activate(options.active ?? 0);
+  let observed, disconnected = false;
+  if (options.observe) win.ResizeObserver = class {
+    constructor(callback) { observed = width => callback([{contentRect:{width}}]); }
+    observe(el) { assert.equal(el, root); }
+    disconnect() { disconnected = true; }
+  };
   const controller = MobileNavigation.create({ root });
   const point = (type, x, y, extra = {}) => doc.emit(type, { target: links[0], clientX: x, clientY: y, ...extra });
-  return { root, content, plain, links, win, doc, media, controller, point, activate };
+  return { root, content, plain, links, win, doc, media, controller, point, activate, observed, disconnected: () => disconnected };
 }
 
 test('indicator follows current page, hidden menus, and freshly rendered links', () => {
@@ -134,10 +140,34 @@ test('indicator updates for layout and breakpoint changes and releases its liste
   assert.equal(f.root.classList.contains('has-nav-indicator'), false);
   f.media.matches = true; f.media.emit('change');
   f.links[0].rect.left = 30;
+  f.doc.documentElement.clientWidth = 360;
   f.win.emit('resize');
   assert.equal(f.root.style.getPropertyValue('--nav-indicator-x'), '19px');
   f.controller.destroy();
   f.win.emit('resize');
   assert.equal(f.root.classList.contains('has-nav-indicator'), false);
   assert.equal(f.root.style.getPropertyValue('--nav-indicator-x'), '');
+});
+
+
+test('height-only resizes leave the moving indicator alone, width changes snap to the tab', () => {
+  const f = fixture({observe:true});
+  assert.equal(f.win.listeners.has('resize'), false);
+  let reads = 0;
+  const read = f.root.getBoundingClientRect.bind(f.root);
+  f.root.getBoundingClientRect = () => { reads++; return read(); };
+  f.observed(380);
+  const initial = reads;
+  for (let i = 0; i < 8; i++) f.observed(380);
+  assert.equal(reads, initial);
+  f.activate(2); f.controller.sync();
+  assert.equal(f.root.classList.contains('nav-indicator-snap'), false);
+  f.links[2].rect.left = 145;
+  f.observed(330);
+  assert.equal(f.root.classList.contains('nav-indicator-snap'), true);
+  assert.equal(f.root.style.getPropertyValue('--nav-indicator-x'), '134px');
+  f.activate(0); f.controller.sync();
+  assert.equal(f.root.classList.contains('nav-indicator-snap'), false);
+  f.controller.destroy();
+  assert.ok(f.disconnected());
 });

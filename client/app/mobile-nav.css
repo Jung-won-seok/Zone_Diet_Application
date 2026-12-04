@@ -270,6 +270,8 @@
     transition: transform 240ms cubic-bezier(.25,.7,.25,1);
   }
 
+  body .sidebar.has-nav-indicator.nav-indicator-snap .mobile-nav-indicator { transition: none; }
+
   body .sidebar.has-nav-indicator nav :is(a, button).active,
   body .sidebar.has-nav-indicator .settings-link.active {
     background: transparent;

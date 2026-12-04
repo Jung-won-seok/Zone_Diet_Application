@@ -49,6 +49,10 @@ body .login-shell{min-height:100svh}
   .field-row{grid-template-columns:1fr}
 }
 
+/* Keep the underlying page in place while a native modal owns interaction. */
+html { scrollbar-gutter: stable; }
+html:has(dialog:modal) { overflow-y: hidden; }
+
 @media (prefers-reduced-motion: no-preference) {
   :is(.guide-dialog, .photo-dialog)[open] {
     opacity: 1;

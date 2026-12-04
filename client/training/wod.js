@@ -177,49 +177,94 @@ function wodHistoryView() {
     <ul></ul><p role="status"></p><button class="button secondary" data-history-more type="button" hidden>더 보기</button></details>`;
 }
 
-function bindWodHistory(panel, guideId = '') {
+// Keep only navigation metadata in memory. The actual results are read afresh on Back.
+const wodHistoryVisits = new Map();
+function rememberWodHistory(link, pages) {
+  const key = crypto.getRandomValues(new Uint32Array(2)).join('-');
+  wodHistoryVisits.set(key, { owner: session.id, token: csrfToken, hash: location.hash, pages,
+    href: link.getAttribute('href'), top: link.getBoundingClientRect().top });
+  if (wodHistoryVisits.size > 12) wodHistoryVisits.delete(wodHistoryVisits.keys().next().value);
+  history.replaceState({ ...history.state, wodHistoryVisit: key }, '');
+}
+function returningWodHistory() {
+  const visit = wodHistoryVisits.get(history.state?.wodHistoryVisit);
+  if (!visit || visit.hash !== location.hash || visit.owner !== session?.id || visit.token !== csrfToken) return null;
+  const events = new AbortController();
+  const cancel = () => events.abort();
+  // A user can start scrolling or working in today's form before the results arrive.
+  for (const name of ['pointerdown', 'touchmove', 'wheel', 'keydown', 'hashchange', 'pagehide'])
+    window.addEventListener(name, cancel, { capture:true, passive:true, signal:events.signal });
+  return { visit, cancel, canFocus: () => !events.signal.aborted };
+}
+
+function bindWodHistory(panel, guideId = '', returning = null) {
   let cursor = '';
   let loaded = false;
   let busy = false;
   const list = panel.querySelector('ul');
   const message = panel.querySelector('[role="status"]');
   const more = panel.querySelector('button');
-  async function load() {
+  let pages = 0;
+  if (!guideId) panel.onclick = event => {
+    const link = event.target.closest('li a[href]');
+    if (link && event.button === 0 && !event.defaultPrevented && !event.altKey && !event.shiftKey &&
+        !event.ctrlKey && !event.metaKey) rememberWodHistory(link, pages);
+  };
+  async function load(back = null) {
     if (busy || (loaded && !cursor)) return;
     busy = true;
     more.hidden = true;
     message.textContent = '기록을 불러오는 중입니다.';
     try {
-      const filters = new URLSearchParams();
-      if (guideId) filters.set('guide', guideId);
-      if (cursor) filters.set('before', cursor);
-      const url = '/api/wod/history' + (filters.size ? '?' + filters : '');
-      const page = await api(url);
-      if (!panel.isConnected) return;
-      const rows = page.items.map(row => `<li><a href="#wod/${escapeHTML(row.date)}">
-        <time>${escapeHTML(row.date)}</time><strong>${escapeHTML(row.title)}</strong>
-        <span>${escapeHTML(wodRecordSummary(row))}</span></a></li>`).join('');
+      let nextCursor = cursor, count = 0, targetSeen = false;
+      const targetDate = back?.visit.href.slice('#wod/'.length);
+      const batches = [];
+      do {
+        const filters = new URLSearchParams();
+        if (guideId) filters.set('guide', guideId);
+        if (nextCursor) filters.set('before', nextCursor);
+        const page = await api('/api/wod/history' + (filters.size ? '?' + filters : ''));
+        if (!panel.isConnected) return;
+        batches.push(page.items.map(row => `<li><a href="#wod/${escapeHTML(row.date)}">
+          <time>${escapeHTML(row.date)}</time><strong>${escapeHTML(row.title)}</strong>
+          <span>${escapeHTML(wodRecordSummary(row))}</span></a></li>`).join(''));
+        if (targetDate && page.items.some(row => row.date === targetDate)) targetSeen = true;
+        nextCursor = page.nextBefore;
+        count++;
+      } while (nextCursor && panel.open && back?.canFocus() && count < back.visit.pages &&
+        (targetSeen || nextCursor > targetDate));
+      const rows = batches.join('');
       if (rows) list.insertAdjacentHTML('beforeend', rows);
       loaded = true;
-      cursor = page.nextBefore;
+      pages += count;
+      cursor = nextCursor;
       message.textContent = list.children.length ? '' : '아직 저장한 운동 기록이 없습니다.';
       more.hidden = !cursor;
       more.textContent = '더 보기';
+      if (back?.canFocus() && panel.open) {
+        const link = [...list.querySelectorAll('a')].find(row => row.getAttribute('href') === back.visit.href);
+        if (link) {
+          window.scrollBy({ top:link.getBoundingClientRect().top - back.visit.top, behavior:'instant' });
+          link.focus({ preventScroll:true });
+        }
+      }
     } catch (error) {
       if (!panel.isConnected) return;
       message.textContent = error.message;
       more.textContent = '다시 시도';
       more.hidden = false;
-    } finally { busy = false; }
+    } finally { busy = false; back?.cancel(); }
   }
   panel.ontoggle = () => { if (panel.open && !loaded) void load(); };
-  more.onclick = load;
-  if (panel.open) void load();
+  more.onclick = () => load();
+  if (returning) panel.open = true;
+  if (panel.open) void load(returning);
 }
 
 async function mountWod(date) {
   const root = document.querySelector('#wod-page');
   if (!root) return;
+  let returning = returningWodHistory();
   let day;
   async function loadDay(force = false) {
     const oldForm = root.querySelector('form');
@@ -227,10 +272,11 @@ async function mountWod(date) {
     root.setAttribute('aria-busy', 'true');
     try {
       const fresh = await readWodDay(date, force);
-      if (!root.isConnected) return;
+      if (!root.isConnected) { returning?.cancel(); return; }
       day = fresh;
       paint();
     } catch (error) {
+      returning?.cancel();
       if (!root.isConnected) return;
       if (!day) root.innerHTML = '<p id="wod-message" role="status"></p><div><button class="button secondary" data-wod-reload type="button">다시 시도</button></div>';
       root.querySelector('[data-wod-reload]').hidden = false;
@@ -252,7 +298,9 @@ async function mountWod(date) {
     const form = root.querySelector('form');
     if (form) form.dataset.saved = JSON.stringify([...new FormData(form)]);
     const history = root.querySelector('.wod-history');
-    if (history) bindWodHistory(history);
+    if (history) bindWodHistory(history, '', returning);
+    else returning?.cancel();
+    returning = null;
   }
   root.onclick = event => {
     wodGuideClick(event);
